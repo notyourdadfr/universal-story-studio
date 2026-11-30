@@ -16,6 +16,6 @@ export function direct(scene,t){
  return {id,x,y:y+(talking?.003*beat:0),height,angle:talking?.012*beat:0,scaleY:1+(talking?.008*beat:0),talking};
  });
  const focus=actors[speaker>=0?speaker:0];
- const zoom=shot==='close'?1.9:shot==='medium'?1.38:1;
+ const zoom=({close:1.9,reaction:1.75,'medium-close':1.6,shoulder:1.45,medium:1.38})[shot]||1;
  return {actors,zoom,cx:zoom===1?.5:clamp(focus?.x??.5,.5/zoom,1-.5/zoom),cy:zoom===1?.5:clamp((focus?.y??.86)-(focus?.height??.61)*.72,.5/zoom,1-.5/zoom)};
 }
