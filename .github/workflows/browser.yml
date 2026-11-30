@@ -12,6 +12,7 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+      - run: node scripts/build.mjs
       - run: npx playwright install --with-deps chromium
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: npx playwright test tests/*.spec.mjs --workers=1 --trace retain-on-failure

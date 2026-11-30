@@ -1,0 +1,21 @@
+import {test,expect} from '@playwright/test';
+import {execFileSync} from 'node:child_process';
+import {writeFileSync,mkdirSync} from 'node:fs';
+test('mobile cancellation, seek and 1080p retry',async({page})=>{
+ test.setTimeout(150000);
+ await page.setViewportSize({width:390,height:844});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto('http://127.0.0.1:8080');await page.locator('#sample').click();await expect(page.locator('#status')).toContainText('Demo dimuat');
+ await page.locator('[data-step="3"]').click();
+ await page.locator('#play').click();await page.locator('#seek').fill('10');await page.waitForTimeout(250);
+ expect(Number(await page.locator('#seek').inputValue())).toBeGreaterThan(10);
+ await page.locator('#play').click();await page.locator('#width').selectOption('1080');await page.locator('#fps').selectOption('30');
+ await page.locator('#offline').click();await expect(page.locator('#status')).toContainText('Frame');await page.locator('#cancelExport').click();
+ await expect(page.locator('#offline')).toBeEnabled();await expect(page.locator('#status')).toContainText('Gagal');
+ const t=Date.now(),wait=page.waitForEvent('download',{timeout:120000});await page.locator('#offline').click();
+ const result=await wait,path=await result.path(),ms=Date.now()-t;
+ const meta=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_streams','-of','json',path]));
+ const v=meta.streams.find(s=>s.codec_type==='video');expect([v.width,v.height,v.nb_read_frames]).toEqual([1080,1920,'900']);
+ mkdirSync('evidence',{recursive:true});writeFileSync('evidence/1080p.json',JSON.stringify({ms,viewport:'390x844 desktop Chromium',streams:meta.streams},null,2));
+ expect(errors).toEqual([]);
+});

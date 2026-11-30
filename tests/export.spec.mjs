@@ -22,5 +22,15 @@ test('demo restores and encodes all frames with audio',async({page})=>{
  writeFileSync('evidence/inspection.json',JSON.stringify({browser:page.context().browser().version(),downloadMs:Date.now()-started,streams:meta.streams},null,2));
  expect(meta.streams.find(s=>s.codec_type==='video').nb_read_frames).toBe('720');
  expect(meta.streams.some(s=>s.codec_type==='audio')).toBe(true);
+ await page.locator('[data-step="4"]').click();
+ const backupPromise=page.waitForEvent('download');await page.locator('#backup').click();
+ const backup=await backupPromise;const {readFileSync}=await import('node:fs');
+ const json=readFileSync(await backup.path(),'utf8');
+ await page.locator('summary').filter({hasText:'JSON lanjutan'}).click();
+ await page.locator('#json').fill('{');await page.locator('#import').click();
+ await expect(page.locator('#status')).toContainText('Gagal');
+ await page.locator('#json').evaluate((el,raw)=>el.value=raw,json);
+ await page.locator('#import').click();await expect(page.locator('#status')).toContainText('JSON valid');
+ await page.locator('[data-step="3"]').click();const again=page.waitForEvent('download');await page.locator('#offline').click();await again;
  expect(errors).toEqual([]);
 });

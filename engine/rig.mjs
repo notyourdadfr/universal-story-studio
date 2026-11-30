@@ -1,8 +1,15 @@
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function pose(action,t,voice=0){
  const phase=t*Math.PI*2*1.6;
- const walk=action==='walk',talk=action==='talk',wave=action==='wave';
- return {rootY:walk?-.012*Math.abs(Math.sin(phase)):0,head:talk?.035*Math.sin(t*5):0,leftArm:walk?.45*Math.sin(phase):wave?-1.1+.3*Math.sin(t*12):talk?.15*Math.sin(t*4):0,rightArm:walk?-.45*Math.sin(phase):0,leftLeg:walk?-.4*Math.sin(phase):0,rightLeg:walk?.4*Math.sin(phase):0,mouth:talk?clamp(voice,0,1):0,blink:t%3.7>3.55};
+ const walk=['walk','run','enter','exit'].includes(action),cycle=Math.sin(phase*(action==='run'?1.7:1));
+ const gesture=Math.sin(t*5),lift=action==='shrug'?-.7:0;
+ const talking=action==='talk';
+ const arm=walk?.52*cycle:action==='wave'?-2.35+.28*Math.sin(t*9):action==='point'?-1.45:lift;
+ const leg=action==='sit'?-1.1:walk?.5*cycle:0;
+ return {rootY:action==='sit'?.09:walk?-.012*Math.abs(cycle):0,
+ head:action==='nod'?.14*gesture:action==='shake'?.11*Math.sin(t*9):action==='react'?-.15:talking?.035*gesture:0,
+ leftArm:arm+(talking?.15*gesture:0),rightArm:walk?-.52*cycle:-lift,leftLeg:-leg,rightLeg:leg,
+ mouth:talking?clamp(voice,0,1):0,blink:t%3.7>3.55};
 }
 export function jointMatrix(parent,x,y,angle){
  const [a,b,c,d,e,f]=parent,C=Math.cos(angle),S=Math.sin(angle);
