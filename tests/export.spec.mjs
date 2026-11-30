@@ -1,0 +1,26 @@
+import {test,expect} from '@playwright/test';
+import {mkdirSync,writeFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+test('demo restores and encodes all frames with audio',async({page})=>{
+ test.setTimeout(120000);
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto('http://127.0.0.1:8080');await page.locator('#sample').click();
+ await expect(page.locator('#status')).toContainText('Demo dimuat');
+ await page.locator('[data-step="4"]').click();await page.locator('#save').click();
+ await expect(page.locator('#status')).toContainText('Tersimpan');
+ await page.reload();await page.locator('[data-step="4"]').click();await page.locator('#load').click();
+ await expect(page.locator('#status')).toContainText('Dimuat');
+ await page.locator('[data-step="3"]').click();
+ mkdirSync('evidence',{recursive:true});
+ await page.locator('#seek').fill('7');await page.locator('#stage').screenshot({path:'evidence/preview.png'});
+ const started=Date.now();
+ const download=page.waitForEvent('download',{timeout:90000});
+ await page.locator('#offline').click();
+ const result=await Promise.race([download,page.locator('#status').filter({hasText:'Gagal'}).waitFor({timeout:95000}).then(async()=>{throw Error(await page.locator('#status').innerText())})]);
+ const path='evidence/'+result.suggestedFilename();await result.saveAs(path);
+ const meta=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_streams','-of','json',path]));
+ writeFileSync('evidence/inspection.json',JSON.stringify({browser:page.context().browser().version(),downloadMs:Date.now()-started,streams:meta.streams},null,2));
+ expect(meta.streams.find(s=>s.codec_type==='video').nb_read_frames).toBe('720');
+ expect(meta.streams.some(s=>s.codec_type==='audio')).toBe(true);
+ expect(errors).toEqual([]);
+});

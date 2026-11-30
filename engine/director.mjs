@@ -7,7 +7,9 @@ export function direct(scene,t){
  const actors=cast.map((id,i)=>{
  const custom=scene.blocking?.[id]||{};
  const talking=i===speaker;
- const x=custom.x??(cast.length===1?.5:.22+.56*i/(cast.length-1));
+ const endX=custom.x??(cast.length===1?.5:.22+.56*i/(cast.length-1));
+ const travel=Math.min(1,elapsed/Math.max(.01,custom.travelDuration??duration));
+ const x=Number.isFinite(custom.fromX)?custom.fromX+(endX-custom.fromX)*travel:endX;
  const y=custom.y??.86;
  const height=custom.height??(cast.length>2?.47:.61);
  const beat=Math.sin(elapsed*7)*Math.sin(elapsed*2.3);
