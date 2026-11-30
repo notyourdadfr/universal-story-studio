@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {validateProject,frameTime} from '../engine/core.mjs';
+const fixture=()=>({characters:[{id:'a',name:'Kaelen'},{id:'b',name:'Sinta'},{id:'c',name:'Other'}],environments:[{id:'street'},{id:'cafe'}],scenes:[{id:'s1',start:0,end:2,environmentId:'street',cast:['a'],speakerId:'a'},{id:'s2',start:2,end:5,environmentId:'cafe',cast:['b','c'],speakerId:'b'}]});
+test('arbitrary cast and locations',()=>assert.deepEqual(validateProject(fixture()),[]));
+test('unknown speaker rejected',()=>{const p=fixture();p.scenes[0].speakerId='b';assert.ok(validateProject(p).length)});
+test('overlap rejected',()=>{const p=fixture();p.scenes[1].start=1;assert.ok(validateProject(p).length)});
+test('duplicate identity rejected',()=>{const p=fixture();p.characters.push({id:'a'});assert.ok(validateProject(p).length)});
+test('missing environment rejected',()=>{const p=fixture();p.scenes[0].environmentId='missing';assert.ok(validateProject(p).length)});
+test('fixed timestep',()=>{assert.equal(frameTime(900,30),30);assert.throws(()=>frameTime(0,0));});
