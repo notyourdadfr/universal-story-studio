@@ -4,6 +4,16 @@ function actor(id,name,shirt,hair){
  const limb=(id,x,y,len,color)=>part(id,x,y,16,len,'<rect x="2" y="2" width="12" height="'+(len-4)+'" rx="6" fill="'+color+'" stroke="#302530" stroke-width="3"/>',8,5);
  const skin='#efb783';
  const parts=[limb('leftLeg',22,81,40,'#41465b'),limb('rightLeg',39,81,40,'#41465b'),part('body',11,43,40,45,'<rect x="2" y="1" width="36" height="42" rx="10" fill="'+shirt+'" stroke="#302530" stroke-width="3"/>'),limb('leftArm',13,51,35,skin),limb('rightArm',50,51,35,skin),part('head',31,47,46,46,'<rect x="3" y="3" width="40" height="40" rx="15" fill="'+skin+'" stroke="#302530" stroke-width="3"/><path d="M3 22Q0 -4 30 3Q47 2 44 20L31 12L24 18L16 13Z" fill="'+hair+'"/><path d="M12 25h4m12 0h4M19 34h9" stroke="#302530" stroke-width="3"/>',23,42)];
+ for(const side of ['left','right']){
+  const leg=parts.findIndex(p=>p.id===side+'Leg'),oldLeg=parts[leg];
+  parts.splice(leg,1,limb(oldLeg.id,oldLeg.x,oldLeg.y,24,'#41465b'),
+   {...limb(side+'Shin',0,17,24,'#535a70'),parent:oldLeg.id},
+   {...limb(side+'Foot',0,20,19,'#372f38'),parent:side+'Shin',angle:-Math.PI/2});
+  const arm=parts.findIndex(p=>p.id===side+'Arm'),oldArm=parts[arm];
+  parts.splice(arm,1,limb(oldArm.id,oldArm.x,oldArm.y,23,shirt),
+   {...limb(side+'Forearm',0,16,20,skin),parent:oldArm.id},
+   {...limb(side+'Hand',0,14,15,skin),parent:side+'Forearm'});
+ }
  return {id,name,face:{joint:"head",eyes:[[-9,-17],[9,-17]],mouth:[0,-8],skin},src:svg(62,120,''),rig:{parts}};
 }
 export async function sample(){

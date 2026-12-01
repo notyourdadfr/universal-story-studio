@@ -1,0 +1,10 @@
+{
+  "duration": 60,
+  "actors": 4,
+  "libraryEnvironments": 65,
+  "width": 360,
+  "fps": 24,
+  "exportMs": 6796,
+  "baselineJsHeap": 3697880,
+  "sampledPeakJsHeap": 8738436
+}

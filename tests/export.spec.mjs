@@ -13,6 +13,7 @@ test('demo restores and encodes all frames with audio',async({page})=>{
  await page.locator('[data-step="3"]').click();
  mkdirSync('evidence',{recursive:true});
  await page.locator('#seek').fill('7');await page.locator('#stage').screenshot({path:'evidence/preview.png'});
+ await page.locator('#format').selectOption('webm');
  const started=Date.now();
  const download=page.waitForEvent('download',{timeout:90000});
  await page.locator('#offline').click();

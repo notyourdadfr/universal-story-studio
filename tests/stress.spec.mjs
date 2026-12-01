@@ -14,6 +14,7 @@ test('mobile cancellation, seek and 1080p retry',async({page})=>{
  await expect(page.locator('#offline')).toBeEnabled();await expect(page.locator('#status')).toContainText('Gagal');
  const t=Date.now(),wait=page.waitForEvent('download',{timeout:120000});await page.locator('#offline').click();
  const result=await wait,path=await result.path(),ms=Date.now()-t;
+ await result.saveAs('evidence/1080p.'+result.suggestedFilename().split('.').pop());
  const meta=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_streams','-of','json',path]));
  const v=meta.streams.find(s=>s.codec_type==='video');expect([v.width,v.height,v.nb_read_frames]).toEqual([1080,1920,'900']);
  mkdirSync('evidence',{recursive:true});writeFileSync('evidence/1080p.json',JSON.stringify({ms,viewport:'390x844 desktop Chromium',streams:meta.streams},null,2));

@@ -11,5 +11,7 @@ test('edit rig, dialogue mix, manual mouth cue and invalid image',async({page})=
  await page.locator('#trackFile').setInputFiles('sample/dialogue.wav');await page.locator('#trackTrim').fill('5');await page.locator('#addTrack').click();await expect(page.locator('#status')).toContainText('Klip terpasang');
  await page.locator('[data-step="5"]').click();await page.locator('#editScene').selectOption('s1');await page.getByText('Viseme manual',{exact:false}).first().click();
  await page.locator('#cueShape').selectOption('O');await page.locator('#cueAdd').click();await expect(page.locator('#status')).toContainText('1 viseme');
+ await page.locator('#splitOffset').fill('1');await page.locator('#splitScene').click();await expect(page.locator('#status')).toContainText('Timeline diperbarui');
+ await expect(page.locator('#editScene option')).toHaveCount(7);
  expect(errors).toEqual([]);
 });

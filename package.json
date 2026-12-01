@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "@mediabunny/aac-encoder": "1.66.5",
     "@playwright/test": "1.65.1",
     "mediabunny": "1.66.5"
   }
