@@ -1,17 +1,19 @@
 import {alignment,mouthSize} from '../engine/alignment.mjs';
 import {mixTracks,waveBlob} from '../engine/mixer.mjs';
 import {setupEditor} from './rig-editor.mjs';
-import {pose,resolveRig,articulate} from '../engine/rig.mjs';
+import {pose,resolveRig,articulate,blendPose} from '../engine/rig.mjs';
 import {direct} from '../engine/director.mjs';
 import {validateProject} from '../engine/core.mjs';
 import {newProject,migrateProject,parseProject,sceneAt,capabilities} from '../engine/project.mjs';
-import {storeProject,loadProject,projectKeys,removeProject} from '../engine/storage.mjs';
+import {journal,draftIndex,storeProject,loadProject,projectKeys,removeProject} from '../engine/storage.mjs';
 const $=id=>document.getElementById(id);let exporting=false;let analyser=null,audioContext=null,voiceLevel=0;let p=newProject(),audio=null,playing=false,epoch=0,images=new Map(),urls=new Map(),generation=0;
 const canvas=$('stage'),ctx=canvas.getContext('2d');
 const id=()=>crypto.randomUUID();const status=t=>$('status').textContent=t;
-function guard(fn){return async(ev)=>{const b=ev?.currentTarget;if(b)b.disabled=true;try{await fn(ev)}catch(e){status('Gagal: '+e.message)}finally{if(b)b.disabled=false}}}
+const draftSession=id(),draftTimers=new Map();
+const mutations=new Set('addChar addEnv rigSave rigImport addScene import audio sample duplicate newProject addTrack removeTrack applyScene splitScene copyScene lowerScene raiseScene cueAdd cueImport layerAdd applyBlock reuseAsset'.split(' '));
+function guard(fn){return async(ev)=>{const b=ev?.currentTarget;if(b)b.disabled=true;try{await fn(ev);if(mutations.has(b?.id))scheduleDraft()}catch(e){status('Gagal: '+e.message)}finally{if(b)b.disabled=false}}}
 function option(select,items){const old=select.value;select.replaceChildren(...items.map(x=>new Option(x.name,x.id)));if(items.some(x=>x.id===old))select.value=old}
-function render(){paintTimeline();option($('layerEnv'),p.environments);option($('editScene'),p.scenes.map((s,i)=>({id:s.id,name:(i+1)+'. '+(s.text||'Adegan')})));editFields();option($('trackScene'),p.scenes.map((s,i)=>({id:s.id,name:(i+1)+'. '+(s.text||s.id)}))); $('title').value=p.title;option($('env'),p.environments);option($('rigChar'),p.characters);const selected=new Set(Array.from($('cast').querySelectorAll('input:checked'),x=>x.value));$('cast').replaceChildren(...p.characters.map(c=>{const l=document.createElement('label'),b=document.createElement('input');b.type='checkbox';b.value=c.id;b.checked=selected.has(c.id);l.append(b,document.createTextNode(' '+c.name));return l}));option($('speaker'),[{id:'',name:'Tanpa dialog'},...p.characters]);$('list').replaceChildren(...p.scenes.map(s=>{const d=document.createElement('div');d.textContent=s.start+'–'+s.end+'s | '+(p.environments.find(e=>e.id===s.environmentId)?.name||'?')+' | '+(s.text||'');const b=document.createElement('button');b.textContent='Hapus';b.onclick=()=>{if(!confirm('Hapus adegan ini?'))return;p.scenes=p.scenes.filter(x=>x.id!==s.id);render()};d.append(b);return d}));$('assets').replaceChildren(...[...p.characters.map(x=>({...x,kind:'Karakter'})),...p.environments.map(x=>({...x,kind:'Lokasi'}))].map(x=>{const d=document.createElement('div'),im=document.createElement('img');im.loading='lazy';im.src=assetURL(x)||'';im.style.cssText='width:56px;height:56px;object-fit:contain;vertical-align:middle;margin:6px';d.append(im,document.createTextNode(x.kind+': '+x.name));return d}));if($('json').closest('details')?.open)$('json').value=JSON.stringify(p,(k,v)=>k==='blob'||k==='audioBlob'?undefined:v,2);$('seek').max=p.scenes.at(-1)?.end||0;draw(Number($('seek').value))}
+function render(){paintTimeline();option($('layerEnv'),p.environments);option($('editScene'),p.scenes.map((s,i)=>({id:s.id,name:(i+1)+'. '+(s.text||'Adegan')})));editFields();option($('trackScene'),p.scenes.map((s,i)=>({id:s.id,name:(i+1)+'. '+(s.text||s.id)}))); $('title').value=p.title;option($('env'),p.environments);option($('rigChar'),p.characters);const selected=new Set(Array.from($('cast').querySelectorAll('input:checked'),x=>x.value));$('cast').replaceChildren(...p.characters.map(c=>{const l=document.createElement('label'),b=document.createElement('input');b.type='checkbox';b.value=c.id;b.checked=selected.has(c.id);l.append(b,document.createTextNode(' '+c.name));return l}));option($('speaker'),[{id:'',name:'Tanpa dialog'},...p.characters]);$('list').replaceChildren(...p.scenes.map(s=>{const d=document.createElement('div');d.textContent=s.start+'–'+s.end+'s | '+(p.environments.find(e=>e.id===s.environmentId)?.name||'?')+' | '+(s.text||'');const b=document.createElement('button');b.textContent='Hapus';b.onclick=()=>{if(!confirm('Hapus adegan ini?'))return;p.scenes=p.scenes.filter(x=>x.id!==s.id);render();scheduleDraft()};d.append(b);return d}));$('assets').replaceChildren(...[...p.characters.map(x=>({...x,kind:'Karakter'})),...p.environments.map(x=>({...x,kind:'Lokasi'}))].map(x=>{const d=document.createElement('div'),im=document.createElement('img');im.loading='lazy';im.src=assetURL(x)||'';im.style.cssText='width:56px;height:56px;object-fit:contain;vertical-align:middle;margin:6px';d.append(im,document.createTextNode(x.kind+': '+x.name));return d}));if($('json').closest('details')?.open)$('json').value=JSON.stringify(p,(k,v)=>k==='blob'||k==='audioBlob'?undefined:v,2);$('seek').max=p.scenes.at(-1)?.end||0;draw(Number($('seek').value))}
 function fileData(f){return new Promise((res,rej)=>{if(!f)return rej(Error('Pilih file'));const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsDataURL(f)})}
 async function imageAsset(kind){
  const name=$(kind+'Name').value.trim(),file=$(kind+'File').files[0];
@@ -37,17 +39,23 @@ const bg=image(assetURL(p.environments.find(e=>e.id===s.environmentId)));if(bg){
 const layers=p.environments.find(e=>e.id===s.environmentId)?.layers||[];
 function paintLayers(depth){for(const layer of layers){if(layer.depth!==depth)continue;const bitmap=image(assetURL(layer));if(bitmap)ctx.drawImage(bitmap,(layer.x+(plan.cx-.5)*(1-(layer.parallax??(depth==='back'?.65:1.18))))*W,layer.y*H,layer.w*W,layer.w*W*bitmap.height/bitmap.width)}}
 paintLayers('back');
-for(const actor of [...plan.actors].sort((a,b)=>a.y-b.y)){const character=p.characters.find(c=>c.id===actor.id);const im=image(assetURL(character));if(!im)continue;const k=H*actor.height/im.height;ctx.save();ctx.translate(actor.x*W,actor.y*H);ctx.rotate(actor.angle);ctx.scale(1,actor.scaleY);const rig=character.rig;const action=s.actions?.[actor.id]||(actor.talking?'talk':'idle');const motion=pose(action,t-s.start,voiceLevel);let rendered=false;if(Array.isArray(rig?.parts)&&rig.parts.length){try{const origin=s.blocking?.[actor.id]?.fromX??actor.x;articulate(motion,rig.parts,action,(actor.x-origin)*W/k,t-s.start);const matrices=resolveRig(rig.parts,motion);const layers=rig.parts.map(part=>({part,img:image(assetURL(part))}));if(layers.every(l=>l.img)){ctx.save();ctx.translate(-im.width*k/2,-im.height*k+motion.rootY*im.height*k);ctx.scale(k,k);for(const {part,img} of layers){const m=matrices[part.id];ctx.save();ctx.transform(...m);ctx.drawImage(img,-(part.pivotX||0),-(part.pivotY||0),part.width||img.width,part.height||img.height);if(character.face?.joint===part.id)drawFace(ctx,character.face,actor.talking?s.expression:'neutral',motion.blink,actor.talking?voiceLevel:0,actor.talking?mouthSize(s.visemes,t-s.start,voiceLevel):null,Math.sign((plan.actors.find(a=>a.id!==actor.id&&(a.talking||actor.talking))?.x??actor.x)-actor.x));ctx.restore()}ctx.restore();rendered=true}}catch(e){console.warn('Invalid rig',e)}}if(!rendered)ctx.drawImage(im,-im.width*k/2,-im.height*k+motion.rootY*im.height*k,im.width*k,im.height*k);const mouth=character.mouth;if(mouth&&actor.talking&&voiceLevel>.12){const mi=image(assetURL(mouth));if(mi)ctx.drawImage(mi,(mouth.x-.5)*im.width*k,(mouth.y-1)*im.height*k,mouth.w*im.width*k,mouth.h*im.height*k)}ctx.restore()}
+for(const actor of [...plan.actors].sort((a,b)=>a.y-b.y)){const character=p.characters.find(c=>c.id===actor.id);const im=image(assetURL(character));if(!im)continue;const k=H*actor.height/im.height;ctx.save();ctx.translate(actor.x*W,actor.y*H);ctx.rotate(actor.angle);ctx.scale(1,actor.scaleY);const rig=character.rig;const action=s.actions?.[actor.id]||(actor.talking?'talk':'idle');const motion=pose(action,t-s.start,voiceLevel);let rendered=false;if(Array.isArray(rig?.parts)&&rig.parts.length){try{const origin=s.blocking?.[actor.id]?.fromX??actor.x;articulate(motion,rig.parts,action,(actor.x-origin)*W/k,t-s.start);if(prev?.end===s.start&&prev.cast.includes(actor.id)&&t-s.start<.36){
+ const oldActor=direct(prev,prev.end).actors.find(a=>a.id===actor.id),oldAction=prev.actions?.[actor.id]||(oldActor.talking?'talk':'idle'),dt=prev.end-prev.start;
+ const oldTravel=(oldActor.x-(prev.blocking?.[actor.id]?.fromX??oldActor.x))*W/(H*oldActor.height/im.height);
+ blendPose(articulate(pose(oldAction,dt),rig.parts,oldAction,oldTravel,dt),motion,t-s.start);
+}
+if(!actor.talking&&s.speakerId)motion.head+=.035*Math.sin(t*2.1);
+const matrices=resolveRig(rig.parts,motion);const layers=rig.parts.map(part=>({part,img:image(assetURL(part))}));if(layers.every(l=>l.img)){ctx.save();ctx.translate(-im.width*k/2,-im.height*k+motion.rootY*im.height*k);ctx.scale(k,k);for(const {part,img} of layers){const m=matrices[part.id];ctx.save();ctx.transform(...m);ctx.drawImage(img,-(part.pivotX||0),-(part.pivotY||0),part.width||img.width,part.height||img.height);if(character.face?.joint===part.id)drawFace(ctx,character.face,actor.talking?s.expression:'neutral',motion.blink,actor.talking?voiceLevel:0,actor.talking?mouthSize(s.visemes,t-s.start,voiceLevel):null,Math.sign((plan.actors.find(a=>a.id!==actor.id&&(a.talking||actor.talking))?.x??actor.x)-actor.x));ctx.restore()}ctx.restore();rendered=true}}catch(e){if(exporting)throw e;console.warn('Invalid rig',e)}}if(!rendered)ctx.drawImage(im,-im.width*k/2,-im.height*k+motion.rootY*im.height*k,im.width*k,im.height*k);const mouth=character.mouth;if(mouth&&actor.talking&&voiceLevel>.12){const mi=image(assetURL(mouth));if(mi)ctx.drawImage(mi,(mouth.x-.5)*im.width*k,(mouth.y-1)*im.height*k,mouth.w*im.width*k,mouth.h*im.height*k)}ctx.restore()}
 paintLayers('front');ctx.restore();if(s.subtitles===false)return;const txt=s.text||'';if(!txt)return;ctx.font='bold '+Math.round(W*.043)+'px sans-serif';ctx.textAlign='center';ctx.lineJoin='round';ctx.fillStyle='white';ctx.strokeStyle='black';ctx.lineWidth=4;const lines=[];let line='';for(const word of txt.split(/\s+/)){const next=line?line+' '+word:word;if(ctx.measureText(next).width>W*.86&&line){lines.push(line);line=word}else line=next}if(line)lines.push(line);const page=Math.min(Math.ceil(lines.length/3)-1,Math.floor((t-s.start)/(s.end-s.start)*Math.ceil(lines.length/3)));const visible=lines.slice(page*3,page*3+3);visible.forEach((l,i)=>{const y=H*.91-(visible.length-1-i)*W*.055;ctx.strokeText(l,W/2,y,W*.9);ctx.fillText(l,W/2,y,W*.9)});
 }
 $('rigSave').onclick=guard(async()=>{const c=p.characters.find(x=>x.id===$('rigChar').value);if(!c)throw Error('Pilih karakter');const file=$('mouthFile').files[0];if(!file)throw Error('Pilih sprite mulut terbuka');const x=Number($('mouthX').value),y=Number($('mouthY').value),w=Number($('mouthW').value),h=Number($('mouthH').value);if(![x,y,w,h].every(Number.isFinite)||x<0||y<0||w<=0||h<=0||x+w>1||y+h>1)throw Error('Koordinat mulut harus dalam gambar (0–1)');c.mouth={id:id(),src:await fileData(file),x,y,w,h};status('Mouth rig tersimpan');});
 $('rigImport').onclick=guard(async()=>{const c=p.characters.find(x=>x.id===$('rigChar').value);if(!c)throw Error('Pilih karakter');const file=$('rigFile').files[0];if(!file)throw Error('Pilih JSON rig');const rig=JSON.parse(await file.text());if(!Array.isArray(rig.parts)||!rig.parts.length||rig.parts.length>32)throw Error('Rig harus memiliki 1–32 bagian');for(const part of rig.parts){if(typeof part.id!=='string'||!Number.isFinite(part.x)||!Number.isFinite(part.y)||typeof part.src!=='string'||!part.src.startsWith('data:image/'))throw Error('Bagian rig tidak valid')}resolveRig(rig.parts);c.rig=rig;status('Rig diimpor');draw(Number($('seek').value))});
 $('addChar').onclick=guard(()=>imageAsset('char'));$('addEnv').onclick=guard(()=>imageAsset('bg'));
-$('title').oninput=()=>{p.title=$('title').value};
+$('title').oninput=()=>{p.title=$('title').value;scheduleDraft()};
 $('addScene').onclick=guard(()=>{const start=p.scenes.at(-1)?.end||0,end=start+Number($('duration').value);const s={id:id(),start,end,environmentId:$('env').value,cast:Array.from($('cast').querySelectorAll('input:checked'),o=>o.value),speakerId:$('speaker').value||null,actions:Object.fromEntries(Array.from($('cast').querySelectorAll('input:checked'),o=>[o.value,o.value===$('speaker').value?'talk':$('action').value])),text:$('dialog').value,shot:$('shot').value,subtitles:$('subtitles').checked};if(!s.environmentId)throw Error('Tambahkan dan pilih lokasi dulu');if(!s.cast.length)throw Error('Centang minimal satu karakter');const next={...p,scenes:[...p.scenes,s]};const errors=validateProject(next);if(errors.length)throw Error(errors.join('\n'));p=next;render();$('seek').value=s.start;draw(s.start);status('Adegan ditambahkan')});
 $('save').onclick=guard(async()=>{await saveActive();status('Tersimpan lokal')});
 for(const button of ['load','recover'])$(button).onclick=guard(async()=>{const raw=await loadProject($('projects').value||'visual',button==='recover'?'previous':'projects');const v=raw&&migrateProject(raw);if(!v)throw Error('Belum ada proyek');const errors=validateProject(v);if(errors.length)throw Error(errors.join('; '));playing=false;generation++;clearCache();p=v;applySettings();p.id??=$('projects').value||'visual';if(audio){audio.pause();URL.revokeObjectURL(audio.src)}audio=p.audioBlob?new Audio(URL.createObjectURL(p.audioBlob)):null;analyser=null;render();status('Dimuat')});
-$('import').onclick=guard(async()=>{const raw=$('json').value;if(raw.length>80e6)throw Error('Backup melebihi 80 MB');const next=parseProject(raw);for(const a of [...next.characters,...next.environments]){const old=[...p.characters,...p.environments].find(x=>x.id===a.id);if(!a.src&&old?.blob)a.blob=old.blob;if(!a.src&&!a.blob&&old?.src)a.src=old.src;}for(const t of next.tracks||[]){if(!/^data:audio\//i.test(t.src))throw Error('Klip tidak valid');t.blob=await (await fetch(t.src)).blob();delete t.src}
+$('import').onclick=guard(async()=>{const file=$('projectFile').files[0];if(file?.size>80e6)throw Error('Backup melebihi 80 MB');const raw=file?await file.text():$('json').value;if(raw.length>80e6)throw Error('Backup melebihi 80 MB');const next=parseProject(raw);for(const a of [...next.characters,...next.environments]){const old=[...p.characters,...p.environments].find(x=>x.id===a.id);if(!a.src&&old?.blob)a.blob=old.blob;if(!a.src&&!a.blob&&old?.src)a.src=old.src;}for(const t of next.tracks||[]){if(!/^data:audio\//i.test(t.src))throw Error('Klip tidak valid');t.blob=await (await fetch(t.src)).blob();delete t.src}
  const inputs=[...next.environments.flatMap(e=>e.layers||[]),...next.characters,...next.environments,...next.characters.flatMap(c=>[...(c.rig?.parts||[]),...(c.mouth?[c.mouth]:[])])];
  for(const c of next.characters)if(c.rig)resolveRig(c.rig.parts);
  for(const a of inputs){
@@ -55,7 +63,7 @@ $('import').onclick=guard(async()=>{const raw=$('json').value;if(raw.length>80e6
   const src=a.blob?URL.createObjectURL(a.blob):a.src,im=new Image();
   try{im.src=src;await im.decode()}finally{if(a.blob)URL.revokeObjectURL(src)}
  }
- if(next.audioSrc){if(!/^data:audio\//i.test(next.audioSrc))throw Error('Audio harus tertanam di backup');next.audioBlob=await (await fetch(next.audioSrc)).blob();delete next.audioSrc;next.envelope=envelope(await decode(next.audioBlob));}playing=false;generation++;next.id=id();if(audio){audio.pause();URL.revokeObjectURL(audio.src)}audio=next.audioBlob?new Audio(URL.createObjectURL(next.audioBlob)):null;analyser=null;p=next;applySettings();clearCache();render();status('JSON valid')});
+ if(next.audioSrc){if(!/^data:audio\//i.test(next.audioSrc))throw Error('Audio harus tertanam di backup');next.audioBlob=await (await fetch(next.audioSrc)).blob();delete next.audioSrc;next.envelope=envelope(await decode(next.audioBlob));}playing=false;generation++;next.id=id();if(audio){audio.pause();URL.revokeObjectURL(audio.src)}audio=next.audioBlob?new Audio(URL.createObjectURL(next.audioBlob)):null;analyser=null;p=next;applySettings();clearCache();render();$('projectFile').value='';status('JSON valid')});
 async function portable(){const convert=async a=>{if(!a.blob)return a;const {blob,...rest}=a;return {...rest,src:await fileData(blob)}};return {...p,tracks:await Promise.all((p.tracks||[]).map(convert)),audioBlob:undefined,audioSrc:p.audioBlob?await fileData(p.audioBlob):undefined,characters:await Promise.all(p.characters.map(convert)),environments:await Promise.all(p.environments.map(convert))}}
 $('backup').onclick=guard(async()=>{const u=URL.createObjectURL(new Blob([JSON.stringify(await portable())],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='studio-project.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)});
 $('audio').onchange=guard(async()=>{const f=$('audio').files[0];if(f){const decoded=await decode(f);const levels=envelope(decoded);if(audio){audio.pause();URL.revokeObjectURL(audio.src)}delete p.tracks;delete p.voiceByScene;p.envelope=levels;audio=new Audio(URL.createObjectURL(f));p.audioBlob=f;analyser=null;}status('Audio dimuat; simpan proyek untuk menyimpan audio')});
@@ -90,12 +98,14 @@ $('sample').onclick=guard(async()=>{
 $('offline').onclick=guard(async()=>{
  const errors=validateProject(p),duration=p.scenes.at(-1)?.end;
  if(errors.length||!duration)throw Error(errors.join('; ')||'Tambahkan adegan');
- const controller=new AbortController();
+ const controller=new AbortController(),sessionId=id();
+ const perform=async()=>{
  const locked=[...document.querySelectorAll('button,input,textarea,select')].filter(e=>!e.disabled&&e!==$('cancelExport'));
  locked.forEach(e=>e.disabled=true);
  exporting=true;playing=false;audio?.pause();$('cancelExport').disabled=false;
  $('cancelExport').onclick=()=>controller.abort();
  try{
+  await persistDraft(p,sessionId);
   const {encodeScene}=await import('../engine/offline.mjs');
   const target=document.createElement('canvas');target.width=Number($('width').value);target.height=target.width*16/9;
   let lastScene;
@@ -107,7 +117,8 @@ $('offline').onclick=guard(async()=>{
     const needed=[...(env?[env,...(env.layers||[])]:[]),...cast.flatMap(c=>[c,...(c.rig?.parts||[]),...(c.mouth?[c.mouth]:[])])];
     const sources=new Set(needed.map(assetURL));
     for(const key of images.keys())if(!sources.has(key))images.delete(key);
-    for(const src of sources){controller.signal.throwIfAborted();if(!src)throw Error('Aset gambar hilang');image(src);await images.get(src).decode()}
+    let pixels=0;
+    for(const src of sources){controller.signal.throwIfAborted();if(!src)throw Error('Aset gambar hilang');image(src);const im=images.get(src);await im.decode();pixels+=im.naturalWidth*im.naturalHeight;if(pixels*4>256*1024*1024)throw Error('Memori gambar satu adegan melebihi anggaran 256 MiB. Kurangi lapisan atau ukuran aset.')}
     lastScene=scene;
    }
    draw(t,target);
@@ -118,9 +129,11 @@ $('offline').onclick=guard(async()=>{
    const mix=new OfflineAudioContext(decoded.numberOfChannels,Math.ceil(duration*48000),48000);
    const source=mix.createBufferSource();source.buffer=decoded;source.connect(mix.destination);source.start();mixed=await mix.startRendering();
   }
-  const {ext,blob,release}=await encodeScene({preferred:$('format').value,canvas:target,draw:renderExport,duration,fps:Number($('fps').value),audio:mixed,signal:controller.signal,progress:status});
+  const {ext,blob,release}=await encodeScene({sessionId,preferred:$('format').value,canvas:target,draw:renderExport,duration,fps:Number($('fps').value),audio:mixed,signal:controller.signal,progress:status});
   const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='episode.'+ext;link.click();setTimeout(()=>{URL.revokeObjectURL(url);release()},30000);status('Ekspor selesai · '+ext);
- }finally{exporting=false;locked.forEach(e=>e.disabled=false);$('cancelExport').disabled=true;draw(Number($('seek').value))}
+ }finally{await journal(['exports'],tx=>tx.objectStore('exports').delete(sessionId)).catch(()=>{});exporting=false;locked.forEach(e=>e.disabled=false);$('cancelExport').disabled=true;draw(Number($('seek').value))}
+ };
+ if(navigator.locks)await navigator.locks.request(sessionId,perform);else await perform();
 });
 async function refreshProjects(selected){
  const keys=await projectKeys();
@@ -143,7 +156,7 @@ $('duplicate').onclick=guard(async()=>{const copy={...p,id:id(),title:(p.title||
 $('deleteProject').onclick=guard(async()=>{const key=$('projects').value;if(key&&confirm('Hapus proyek terpilih dari perangkat?')){await removeProject(key);await refreshProjects();status('Proyek terhapus dari penyimpanan')}});
 refreshProjects().catch(e=>status(e.message));
 const editor=document.createElement('details');$('uploadHelp').before(editor);
-const refreshEditor=setupEditor({panel:editor,character:()=>p.characters.find(c=>c.id===$('rigChar').value),assetURL,guard,drawScene:()=>draw(Number($('seek').value))});
+const refreshEditor=setupEditor({panel:editor,character:()=>p.characters.find(c=>c.id===$('rigChar').value),assetURL,guard,drawScene:()=>{draw(Number($('seek').value));scheduleDraft()}});
 $('rigChar').addEventListener('change',guard(refreshEditor));
 $('addTrack').onclick=guard(async()=>{
  const scene=p.scenes.find(s=>s.id===$('trackScene').value),file=$('trackFile').files[0],kind=$('trackKind').value;
@@ -292,6 +305,61 @@ $('removeTrack').onclick=guard(async()=>{
  if(!confirm('Lepas klip ini?'))return;
  const blob=waveBlob(await mixTracks(tracks,p.scenes.at(-1).end,decode));
  playing=false;generation++;if(audio){audio.pause();URL.revokeObjectURL(audio.src)}audio=new Audio(URL.createObjectURL(blob));p.audioBlob=blob;p.tracks=tracks;if(kind==='voice')delete p.voiceByScene[sceneId];render();status('Klip dilepas');
+});
+function scheduleDraft(){
+ const project=p;project.id??=id();clearTimeout(draftTimers.get(project.id));
+ $('autoStatus').textContent='Draf menunggu penyimpanan…';
+ draftTimers.set(project.id,setTimeout(()=>persistDraft(project).catch(draftError),300));
+}
+function draftError(e){$('autoStatus').textContent='Draf gagal disimpan ('+e.name+'). Unduh Backup JSON sebelum menutup.'}
+async function persistDraft(project,sessionId){
+ project.id??=id();clearTimeout(draftTimers.get(project.id));draftTimers.delete(project.id);
+ const key=draftSession+'/'+project.id,time=Date.now();
+ const snapshot={...project,modifiedAt:new Date(time).toISOString()};
+ if(project===p)snapshot.exportSettings={width:Number($('width').value),fps:Number($('fps').value),format:$('format').value};
+ await journal(['drafts','draftIndex','exports'],tx=>{
+  tx.objectStore('drafts').put(snapshot,key);
+  tx.objectStore('draftIndex').put({id:key,name:project.title||'Tanpa judul',time},key);
+  if(sessionId)tx.objectStore('exports').put({key,sessionId},sessionId);
+ });
+ if(p===project)$('autoStatus').textContent='Draf tersimpan · '+new Date(time).toLocaleTimeString();
+ await listDrafts();
+}
+async function listDrafts(){
+ const drafts=await draftIndex();option($('draft'),drafts.map(d=>({...d,name:d.name+' · '+new Date(d.time).toLocaleString()})));
+ return drafts;
+}
+const interrupted=new Map();
+async function handleInterruptions(){
+ const drafts=await listDrafts();if(drafts.length)$('autoStatus').textContent='Draf tersedia di Proyek.';
+ const db=await (await import('../engine/storage.mjs')).openStore();
+ let records;
+ try{records=await new Promise((ok,fail)=>{const r=db.transaction('exports').objectStore('exports').getAll();r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)})}finally{db.close()}
+ for(const record of records){
+  if(!navigator.locks)continue;
+  await navigator.locks.request(record.sessionId,{ifAvailable:true},async lock=>{
+   if(!lock)return;
+   const dir=await navigator.storage?.getDirectory?.();if(dir)await dir.removeEntry('episode-'+record.sessionId+'.tmp').catch(e=>{if(e.name!=='NotFoundError')throw e});
+   interrupted.set(record.sessionId,record.key);$('draft').value=record.key;$('autoStatus').textContent='Ekspor terputus. Pulihkan draf di Proyek, lalu ekspor dari awal.';
+  });
+ }
+}
+$('restoreDraft').onclick=guard(async()=>{
+ const key=$('draft').value,raw=await loadProject(key,'drafts');if(!raw)throw Error('Draf tidak tersedia');
+ if((p.title||p.characters.length)&&!confirm('Pulihkan draf sebagai proyek aktif?'))return;
+ const next=migrateProject(raw);playing=false;generation++;if(audio){audio.pause();URL.revokeObjectURL(audio.src)}
+ clearCache();p=next;audio=p.audioBlob?new Audio(URL.createObjectURL(p.audioBlob)):null;analyser=null;applySettings();render();status('Draf dipulihkan');
+ for(const [sessionId,draft] of interrupted)if(draft===key){await journal(['exports'],tx=>tx.objectStore('exports').delete(sessionId));interrupted.delete(sessionId)}
+});
+for(const key of ['width','fps','format'])$(key).addEventListener('change',scheduleDraft);
+handleInterruptions().catch(draftError);
+$('deleteDraft').onclick=guard(async()=>{
+ const key=$('draft').value;if(!key||!confirm('Hapus draf ini dari perangkat?'))return;
+ await journal(['drafts','draftIndex','exports'],tx=>{
+  tx.objectStore('drafts').delete(key);tx.objectStore('draftIndex').delete(key);
+  for(const [sessionId,draft] of interrupted)if(draft===key)tx.objectStore('exports').delete(sessionId);
+ });
+ await listDrafts();status('Draf dihapus');
 });
 
 

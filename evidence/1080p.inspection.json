@@ -35,7 +35,7 @@
       "start_time": "0.000000",
       "duration_ts": 900,
       "duration": "30.000000",
-      "bit_rate": "3616194",
+      "bit_rate": "3618518",
       "bits_per_raw_sample": "8",
       "nb_frames": "900",
       "extradata_size": 39,
@@ -61,7 +61,7 @@
         "multilayer": 0
       },
       "tags": {
-        "creation_time": "2026-11-30T22:08:29.000000Z",
+        "creation_time": "2026-12-01T08:11:59.000000Z",
         "language": "und",
         "handler_name": "MediabunnyVideoHandler",
         "vendor_id": "[0][0][0][0]",
@@ -115,7 +115,7 @@
         "multilayer": 0
       },
       "tags": {
-        "creation_time": "2026-11-30T22:08:29.000000Z",
+        "creation_time": "2026-12-01T08:11:59.000000Z",
         "language": "und",
         "handler_name": "MediabunnySoundHandler",
         "vendor_id": "[0][0][0][0]"

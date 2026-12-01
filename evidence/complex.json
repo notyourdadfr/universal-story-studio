@@ -4,7 +4,7 @@
   "libraryEnvironments": 65,
   "width": 360,
   "fps": 24,
-  "exportMs": 6796,
-  "baselineJsHeap": 3697880,
-  "sampledPeakJsHeap": 8738436
+  "exportMs": 8030,
+  "baselineJsHeap": 3784372,
+  "sampledPeakJsHeap": 8687644
 }

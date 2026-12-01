@@ -1,6 +1,6 @@
 import {Output,StreamTarget,BufferTarget,Mp4OutputFormat,WebMOutputFormat,CanvasSource,AudioBufferSource,getFirstEncodableAudioCodec,getFirstEncodableVideoCodec} from '../vendor/mediabunny.min.mjs';
 
-export async function encodeScene({canvas,draw,duration,fps,audio,signal,progress,preferred='auto'}){
+export async function encodeScene({canvas,draw,duration,fps,audio,signal,progress,preferred='auto',sessionId=crypto.randomUUID()}){
  const bitrate=4_000_000;
  for(const [ext,format,video,audioCodec] of [['mp4',new Mp4OutputFormat({fastStart:false}),'avc','aac'],['webm',new WebMOutputFormat(),'vp8','opus']]){
   if(preferred==='webm'&&ext!=='webm')continue;
@@ -11,7 +11,7 @@ export async function encodeScene({canvas,draw,duration,fps,audio,signal,progres
   }
   if(audio&&!await getFirstEncodableAudioCodec([audioCodec],{numberOfChannels:audio.numberOfChannels,sampleRate:audio.sampleRate,bitrate:128000}))continue;
   const dir=await navigator.storage?.getDirectory?.().catch(()=>null);
-  const name='episode-'+crypto.randomUUID()+'.tmp';
+  const name='episode-'+sessionId+'.tmp';
   let file,writable;
   const release=async()=>{if(file)await dir.removeEntry(name).catch(()=>{})};
   if(dir){

@@ -36,11 +36,19 @@ export function articulate(motion,parts,action,travel,elapsed){
   if(!(shin?.y>0&&foot?.y>0))continue;
   const length=shin.y+foot.y,stride=length*.85,phase=((Math.abs(travel)/stride+offset)%1);
   const moving=['walk','run','enter','exit'].includes(action);
-  const x=action==='sit'?length*.55:moving?(phase<.5?.25-phase:phase-.75)*stride*Math.sign(travel):0;
+  const x=action==='sit'?length*.55:moving?(phase<.5?.25-phase:.25-phase+smooth((phase-.5)*2))*stride*Math.sign(travel):0;
   const lift=moving&&phase>.5?Math.sin((phase-.5)*2*Math.PI)*length*.22:0;
   const joint=solveLeg(x,action==='sit'?length*.58:length*.96-lift,shin.y,foot.y);
   motion[side+'Leg']=joint.hip;motion[side+'Shin']=joint.knee;motion[side+'Foot']=joint.ankle;
   motion.rootY=action==='sit'?.12:0;
  }
  return motion;
+}
+function smooth(x){return x*x*(3-2*x)}
+export function blendPose(previous,next,elapsed,seconds=.36){
+ const alpha=smooth(clamp(elapsed/seconds,0,1));
+ for(const key of Object.keys(next)){
+  if(typeof next[key]==='number'&&Number.isFinite(previous[key]))next[key]=previous[key]+(next[key]-previous[key])*alpha;
+ }
+ return next;
 }

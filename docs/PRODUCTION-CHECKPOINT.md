@@ -1,5 +1,9 @@
 # Production branch checkpoint
 
+## Phase 3 handoff
+
+See [Phase 3 acceptance record](PHASE3-ACCEPTANCE.md) for autosave and renderer-crash recovery, the 120-second imported-rig workflow, browser-process memory measurements, execution results and the audit of all twelve specification parts. Status is PARTIAL. The separate [owner-private staging deployment](https://universal-story-studio-staging-89231aa.arinevermore54.chatgpt.site) is available for review.
+
 ## Phase 2 handoff (supersedes the earlier checkpoint below)
 
 The development branch continues from e13f866. The release decision is PARTIAL. The local acceptance run used desktop Chromium 156, the mobile viewport was 390 × 844, and the physical Android gate is NOT RUN.
