@@ -43,8 +43,8 @@ else{y=s(t*2)*.02;la=s(t*2)*.08;ra=-la}
 u.ll.rotation.x=ll;u.rl.rotation.x=rl;u.la.rotation.x=la;u.ra.rotation.x=ra;u.la.rotation.z=lz;u.ra.rotation.z=rz;u.hd.rotation.x=hd;u.rig.position.y=y}
 
 
-export function createThreeAdapter(canvas) {
- const renderer = new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+export function createThreeAdapter(canvas,{antialias=true}={}) {
+ const renderer = new THREE.WebGLRenderer({antialias,preserveDrawingBuffer:true});
  renderer.setPixelRatio(1);
  const scene = new THREE.Scene();
  const camera = new THREE.PerspectiveCamera(38,1,.1,200);

@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import {mkdirSync} from 'node:fs';
 
 test('3D preview and offline export',async({page})=>{
- test.setTimeout(240000);
+ test.setTimeout(process.env.HYBRID_1080 ? 600000 : 240000);
  const errors=[];page.on('pageerror',error=>errors.push(error.message));
  await page.setViewportSize({width:390,height:844});
  await page.goto('http://127.0.0.1:8080/hybrid.html');
@@ -16,9 +16,10 @@ test('3D preview and offline export',async({page})=>{
  await page.locator('#seek').fill('5');
  mkdirSync('evidence/hybrid',{recursive:true});
  await page.locator('#stage').screenshot({path:'evidence/hybrid/preview.png'});
- const download=page.waitForEvent('download',{timeout:180000});
+ if(process.env.HYBRID_1080)await page.locator('#resolution').selectOption('1080');
+ const download=page.waitForEvent('download',{timeout:process.env.HYBRID_1080 ? 540000 : 180000});
  await page.locator('#export').click();
  const result=await download;
- await result.saveAs('evidence/hybrid/episode-3d.'+result.suggestedFilename().split('.').pop());
+ await result.saveAs((process.env.HYBRID_1080?'evidence/hybrid/episode-3d-1080.':'evidence/hybrid/episode-3d.')+result.suggestedFilename().split('.').pop());
  expect(errors).toEqual([]);
 });

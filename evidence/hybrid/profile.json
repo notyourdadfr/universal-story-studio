@@ -1,0 +1,40 @@
+{
+  "prepareMs": 46.79999999888241,
+  "measurements": [
+    {
+      "width": 360,
+      "height": 640,
+      "frameMs": [
+        37,
+        61,
+        23.90000000037253,
+        19.699999999254942,
+        20.200000001117587,
+        36.19999999925494
+      ]
+    },
+    {
+      "width": 1080,
+      "height": 1920,
+      "frameMs": [
+        194.19999999925494,
+        186,
+        140.19999999925494,
+        182.80000000074506,
+        230.59999999962747,
+        177.30000000074506
+      ]
+    }
+  ],
+  "noAntialiasMs": [
+    165.40000000037253,
+    156.7000000011176,
+    132.59999999962747,
+    126.09999999962747,
+    173.09999999962747,
+    118.09999999962747
+  ],
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+  "shadows": "disabled"
+}
