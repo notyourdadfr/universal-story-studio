@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Studio Fondasi</title>
+<style>
+:root{--bg:#e9f0f4;--card:#fff;--ink:#14212b;--mut:#5d7384;--ac:#f0a500;--ln:#cfdce4;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root{--bg:#101b24;--card:#182a37;--ink:#eaf2f7;--mut:#8fa6b5;--ac:#ffc83d;--ln:#27404f;color-scheme:dark}}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 ui-rounded,"SF Pro Rounded",system-ui,sans-serif}
+.wrap{max-width:1000px;margin:auto;padding:12px;display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:820px){.wrap{grid-template-columns:370px minmax(0,1fr);align-items:start}.pv{position:sticky;top:12px}}
+#oc{display:block;margin:0 auto;background:#000;border-radius:16px;max-width:100%;aspect-ratio:9/16;height:min(62vh,calc((100vw - 24px)*16/9))}
+#oc.land{aspect-ratio:16/9;height:auto;width:100%}
+button,select,input,textarea{font:inherit;color:var(--ink)}
+button{background:var(--card);border:1px solid var(--ln);border-radius:10px;padding:9px 13px;cursor:pointer}
+button.on,button.ac{background:var(--ac);border-color:var(--ac);color:#1a1200;font-weight:700}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--ac);outline-offset:1px}
+textarea,input[type=text],select{width:100%;background:var(--card);border:1px solid var(--ln);border-radius:10px;padding:8px 10px}
+textarea{resize:vertical;font:13px/1.45 ui-monospace,monospace}
+label{display:grid;gap:3px;font-size:13px;color:var(--mut);margin:8px 0}
+input[type=color]{width:100%;height:38px;border:1px solid var(--ln);border-radius:8px;background:none;padding:2px}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--ac)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;justify-content:center}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.tabs button{white-space:nowrap}
+.fm{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 12px}
+.pane[hidden]{display:none}
+#ms{text-align:center;color:var(--mut);font-size:13px;margin:4px 0 0;min-height:20px}
+h3{margin:16px 0 4px;font-size:15px}
+.hint{color:var(--mut);font-size:13px;margin:4px 0}
+</style></head><body>
+<div class="wrap">
+<section class="pv">
+<canvas id="oc" width="540" height="960"></canvas>
+<div class="row" id="modes"><button data-m="live" class="on">Live</button><button data-m="cs">Character Sheet</button><button data-m="es">Environment Sheet</button></div>
+<div class="row"><button id="pl" class="ac">Putar adegan</button><button id="rc">Rekam video</button><button id="png">Simpan PNG</button><button id="st" hidden>Stop</button></div>
+<p id="ms">Siap.</p>
+</section>
+<section>
+<nav class="tabs"><button data-tab="char" class="on">Karakter</button><button data-tab="env">Dunia</button><button data-tab="scn">Adegan</button><button data-tab="pr">Prompt</button></nav>
+<div class="pane" id="t-char"><div id="f-char" class="fm"></div><p class="hint">Ubah warna dan sifat, hasilnya langsung terlihat. Buka Character Sheet untuk tampak depan, samping, belakang.</p></div>
+<div class="pane" id="t-env" hidden><div id="f-env" class="fm"></div><p class="hint">Properti yang dikenali: tree, rock, hut, flower, lamp. Kata lain jadi peti kayu.</p></div>
+<div class="pane" id="t-scn" hidden>
+<p class="hint">Naskah adegan dalam JSON. Tempel hasil dari AI di sini, lalu terapkan.</p>
+<textarea id="js" rows="13" spellcheck="false"></textarea>
+<div class="row"><button id="apply" class="ac">Terapkan JSON</button><button id="fit">Cocokkan durasi ke audio</button></div>
+<label>Audio narasi (MP3, jadi patokan waktu)<input type="file" id="au" accept="audio/*"></label>
+<label>Resolusi rekam<select id="res"><option>540x960</option><option selected>720x1280</option><option>1080x1920</option></select></label>
+</div>
+<div class="pane" id="t-pr" hidden>
+<div id="f-ep" class="fm"></div>
+<h3>Prompt Character Sheet</h3><textarea id="p-char" readonly rows="8"></textarea><div class="row"><button data-cp="p-char">Salin</button></div>
+<h3>Prompt Environment Sheet</h3><textarea id="p-env" readonly rows="8"></textarea><div class="row"><button data-cp="p-env">Salin</button></div>
+<h3>Prompt Naskah Episode</h3><textarea id="p-scr" readonly rows="14"></textarea><div class="row"><button data-cp="p-scr" class="ac">Salin</button></div>
+<p class="hint">Alurnya: salin prompt naskah, tempel ke AI gratis, salin JSON balasannya ke tab Adegan, terapkan, lalu rekam.</p>
+</div>
+</section>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=s=>document.querySelector(s),LS='studio-fondasi-v1',ACT=['idle','walk','wave','jump','talk'];
+const D0={title:'',
+char:{name:'Lucius',role:'Pedagang muda yang penasaran',traits:'ramah, ceroboh, suka bertanya',voice:'Pria muda, hangat, santai',skin:'#e7b08a',hair:'#2a1c18',body:'#e0a82e',pants:'#2f3e5c',accent:'#d9534f',glasses:true,size:1},
+env:{name:'Hutan Tropis',mood:'siang cerah, ramai suara burung',props:'tree,rock,hut,flower,lamp',sky:'#8fd3ff',ground:'#58a55c',light:'#fff1c9',fog:0.02,density:26},
+ep:{n:'2',topic:'Mengenal hewan di hutan',who:'@username',comment:'Bikin yang ada monyetnya dong'},
+scenes:[{dur:4,cam:'wide',act:'walk',text:'Hari kedua, gua jalan masuk ke hutan.'},{dur:4,cam:'medium',act:'wave',text:'Kemarin kalian minta ide, dan gua baca semuanya.'},{dur:4,cam:'close',act:'talk',text:'Tebak siapa yang nunggu kita di dalam sana?'},{dur:4,cam:'orbit',act:'jump',text:'Tonton sampai habis, besok lanjut Day 3.'}]};
+let D;try{D=Object.assign({},D0,JSON.parse(localStorage.getItem(LS)||'{}'))}catch(e){D=JSON.parse(JSON.stringify(D0))}
+const save=()=>{try{localStorage.setItem(LS,JSON.stringify(D))}catch(e){}};
+const msg=t=>$('#ms').textContent=t;
+const F={char:[['name','Nama'],['role','Peran'],['traits','Sifat'],['voice','Suara narator'],['skin','Kulit','c'],['hair','Rambut','c'],['body','Baju','c'],['pants','Celana','c'],['accent','Syal','c'],['glasses','Kacamata','k'],['size','Skala','r',.7,1.4,.05]],
+env:[['name','Nama dunia'],['mood','Suasana'],['props','Properti (pisah koma)'],['sky','Langit','c'],['ground','Tanah','c'],['light','Cahaya','c'],['fog','Kabut','r',0,.08,.005],['density','Jumlah objek','r',0,60,1]],
+ep:[['n','Nomor Day'],['topic','Topik episode'],['who','Username penonton'],['comment','Isi komentar']]};
+function form(k){$('#f-'+k).innerHTML=F[k].map(([f,l,t,a,b,s])=>{const v=D[k][f],d=`data-k="${k}" data-f="${f}"`;
+if(t=='c')return`<label>${l}<input type="color" ${d} value="${v}"></label>`;
+if(t=='k')return`<label>${l}<input type="checkbox" ${d} ${v?'checked':''}></label>`;
+if(t=='r')return`<label>${l}<input type="range" ${d} min="${a}" max="${b}" step="${s}" value="${v}"></label>`;
+return`<label>${l}<input type="text" ${d} value="${String(v).replace(/"/g,'&quot;')}"></label>`}).join('')}
+document.addEventListener('input',e=>{const t=e.target,k=t.dataset.k;if(!k)return;D[k][t.dataset.f]=t.type=='checkbox'?t.checked:t.type=='range'?+t.value:t.value;save();if(k=='char')setChar();if(k=='env')setEnv();prompts()});
+
+/* ---------- 3D ---------- */
+const W3=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});W3.setPixelRatio(1);W3.shadowMap.enabled=true;
+const S=new THREE.Scene(),cam=new THREE.PerspectiveCamera(38,9/16,.1,200);
+const hemi=new THREE.HemisphereLight(0xffffff,0x556655,.85),sun=new THREE.DirectionalLight(0xffffff,.95);
+sun.position.set(6,10,6);sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-15,right:15,top:15,bottom:-15});sun.shadow.mapSize.set(1024,1024);S.add(hemi,sun);
+const M=(g,c,p)=>{const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:c,flatShading:true,roughness:.9}));m.castShadow=m.receiveShadow=true;if(p)m.position.set(...p);return m};
+const G=THREE;
+function mkChar(c){const g=new G.Group(),r=new G.Group();g.add(r);const u=g.userData={rig:r};
+r.add(M(new G.CylinderGeometry(.32,.4,.8,7),c.body,[0,1.05,0]));
+const leg=x=>{const p=new G.Group();p.position.set(x,.65,0);p.add(M(new G.BoxGeometry(.24,.65,.26),c.pants,[0,-.32,0]),M(new G.BoxGeometry(.28,.12,.4),'#3a2a22',[0,-.62,.06]));r.add(p);return p};
+u.ll=leg(-.15);u.rl=leg(.15);
+const arm=x=>{const p=new G.Group();p.position.set(x,1.38,0);p.add(M(new G.CylinderGeometry(.1,.09,.62,6),c.body,[0,-.3,0]),M(new G.IcosahedronGeometry(.11,0),c.skin,[0,-.64,0]));r.add(p);return p};
+u.la=arm(-.47);u.ra=arm(.47);
+const h=new G.Group();h.position.set(0,1.75,0);r.add(h);u.hd=h;
+h.add(M(new G.IcosahedronGeometry(.42,1),c.skin),M(new G.SphereGeometry(.45,8,6,0,6.283,0,1.75),c.hair,[0,.03,-.03]),M(new G.BoxGeometry(.14,.03,.04),'#7a3b2e',[0,-.2,.4]));
+[-.15,.15].forEach(x=>{h.add(M(new G.BoxGeometry(.07,.13,.04),'#1b1b1b',[x,-.02,.4]));if(c.glasses)h.add(M(new G.TorusGeometry(.12,.018,5,12),'#222',[x,-.02,.42]))});
+const sc=M(new G.TorusGeometry(.3,.07,5,9),c.accent,[0,1.5,0]);sc.rotation.x=Math.PI/2;r.add(sc);
+g.scale.setScalar(c.size);return g}
+function mkEnv(e){const g=new G.Group();let s=11;const rn=()=>(s=s*16807%2147483647)/2147483647;
+g.add(M(new G.CylinderGeometry(15,15,.6,14),e.ground,[0,-.3,0]));
+const dk=new G.Color(e.ground).offsetHSL(0,0,-.14),L=e.props.split(',').map(x=>x.trim()).filter(Boolean);
+for(let i=0;i<e.density&&L.length;i++){const p=L[i%L.length],a=rn()*6.283,d=3.2+rn()*10.5,o=new G.Group(),k=.8+rn()*.6;
+if(p=='tree')o.add(M(new G.CylinderGeometry(.14,.2,1.1,5),'#7a5233',[0,.55,0]),M(new G.ConeGeometry(.9,1.6,6),dk,[0,1.6,0]),M(new G.ConeGeometry(.65,1.3,6),dk,[0,2.4,0]));
+else if(p=='rock')o.add(M(new G.DodecahedronGeometry(.5,0),'#8d8b86',[0,.3,0]));
+else if(p=='hut')o.add(M(new G.BoxGeometry(1.4,1,1.2),'#c9a272',[0,.5,0]),M(new G.ConeGeometry(1.1,.8,4),'#9c4b34',[0,1.4,0]));
+else if(p=='flower')o.add(M(new G.CylinderGeometry(.03,.03,.4,4),'#3f8a3f',[0,.2,0]),M(new G.IcosahedronGeometry(.13,0),'#ff7aa8',[0,.45,0]));
+else if(p=='lamp')o.add(M(new G.CylinderGeometry(.05,.06,1.6,5),'#333',[0,.8,0]),M(new G.SphereGeometry(.16,6,5),'#ffe08a',[0,1.7,0]));
+else o.add(M(new G.BoxGeometry(.7,.7,.7),'#b98f5a',[0,.35,0]));
+o.position.set(Math.cos(a)*d,0,Math.sin(a)*d-1);o.rotation.y=rn()*6.283;o.scale.setScalar(k);g.add(o)}
+for(let i=0;i<5;i++){const c=M(new G.IcosahedronGeometry(1.2+rn(),0),'#fff',[(rn()-.5)*30,9+rn()*3,-12-rn()*8]);c.castShadow=false;g.add(c)}
+return g}
+const floor=M(new G.CircleGeometry(5,24),'#cfc6b4');floor.rotation.x=-Math.PI/2;floor.position.y=.001;S.add(floor);
+let envG,chars=[];
+function setEnv(){if(envG)S.remove(envG);envG=mkEnv(D.env);S.add(envG);S.background=new G.Color(D.env.sky);S.fog=new G.FogExp2(D.env.sky,D.env.fog);sun.color.set(D.env.light);hemi.color.set(D.env.sky)}
+function setChar(){chars.forEach(c=>S.remove(c));chars=[0,1,2].map(()=>{const c=mkChar(D.char);S.add(c);return c})}
+function anim(g,t,a){const u=g.userData,s=Math.sin;let y=0,ll=0,rl=0,la=0,ra=0,lz=-.08,rz=.08,hd=0;
+if(a=='walk'){ll=s(t*7)*.6;rl=-ll;la=ll;ra=-ll;y=Math.abs(s(t*7))*.07}
+else if(a=='wave'){rz=2.5+s(t*9)*.35;y=s(t*2)*.02}
+else if(a=='jump'){y=Math.abs(s(t*5))*.7;rz=2.4;lz=-2.4;ll=rl=-.3}
+else if(a=='talk'){hd=s(t*5)*.08;rz=.5+s(t*3)*.3;ra=-.4;la=s(t*2)*.15}
+else{y=s(t*2)*.02;la=s(t*2)*.08;ra=-la}
+u.ll.rotation.x=ll;u.rl.rotation.x=rl;u.la.rotation.x=la;u.ra.rotation.x=ra;u.la.rotation.z=lz;u.ra.rotation.z=rz;u.hd.rotation.x=hd;u.rig.position.y=y}
+
+/* ---------- Player ---------- */
+const oc=$('#oc'),ctx=oc.getContext('2d');
+let mode='live',playing=false,t0=0,rec=null,au=new Audio(),AC=null,dest=null,snap=true;
+const total=()=>D.scenes.reduce((a,s)=>a+s.dur,0);
+function sceneAt(t){let a=0;for(const s of D.scenes){if(t<a+s.dur)return[s,(t-a)/s.dur];a+=s.dur}return[D.scenes[D.scenes.length-1],1]}
+const CAM={wide:[0,3.6,9,0,1,0],medium:[0,1.9,4.4,0,1.3,0],close:[0,1.8,2.3,0,1.65,0],low:[1.5,.6,4,0,1.4,0],top:[0,13,.5,0,0,0]};
+const cp=new G.Vector3(),ct=new G.Vector3();
+function wrap(t,mw){const w=t.split(' ');let l='',o=[];for(const q of w){const n=l?l+' '+q:q;if(ctx.measureText(n).width>mw&&l){o.push(l);l=q}else l=n}o.push(l);return o}
+function sub(t){if(!t)return;const k=oc.width/540;ctx.font=`800 ${30*k}px system-ui,sans-serif`;const ls=wrap(t,oc.width-70*k),lh=38*k,y0=oc.height*.74;
+ctx.fillStyle='rgba(0,0,0,.58)';ctx.fillRect(20*k,y0-34*k,oc.width-40*k,ls.length*lh+22*k);ctx.fillStyle='#fff';ctx.textAlign='center';ls.forEach((s,i)=>ctx.fillText(s,oc.width/2,y0+i*lh));ctx.textAlign='left'}
+function bar(a,b){ctx.fillStyle='rgba(255,255,255,.78)';ctx.fillRect(0,0,oc.width,84);ctx.fillStyle='#14212b';ctx.font='800 26px system-ui,sans-serif';ctx.fillText(a,20,38);ctx.font='15px system-ui,sans-serif';ctx.fillText(b,20,68)}
+function chips(L){const w=oc.width,h=oc.height,cw=Math.min(170,(w-40)/L.length-8);L.forEach(([n,x],i)=>{const px=20+i*(cw+8),y=h-78;ctx.fillStyle=x;ctx.fillRect(px,y,cw,34);ctx.fillStyle='#fff';ctx.fillRect(px,y+34,cw,36);ctx.fillStyle='#14212b';ctx.font='600 15px system-ui,sans-serif';ctx.fillText(n,px+6,y+52);ctx.font='13px ui-monospace,monospace';ctx.fillText(x,px+6,y+66)})}
+function go(m){mode=m;playing=false;snap=true;document.querySelectorAll('[data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m==m))}
+function frame(now){requestAnimationFrame(frame);const tc=now/1000,cs=mode=='cs',es=mode=='es',land=cs||es;
+if(!rec){const w=land?960:540,h=land?540:960;if(oc.width!=w){oc.width=w;oc.height=h}}
+oc.classList.toggle('land',land);cam.aspect=oc.width/oc.height;cam.updateProjectionMatrix();
+if(W3.domElement.width!=oc.width||W3.domElement.height!=oc.height)W3.setSize(oc.width,oc.height,false);
+S.background.set(cs?'#ddd6c8':D.env.sky);S.fog.color.set(D.env.sky);S.fog.density=cs?0:D.env.fog;envG.visible=!cs;floor.visible=cs;
+let P,txt='',act='idle';const c0=chars[0];
+if(cs){chars.forEach((c,i)=>{c.visible=true;c.position.set((i-1)*1.7,0,0);c.rotation.y=[0,Math.PI/2,Math.PI][i];anim(c,tc,'idle')});P=[0,1.2,6,0,1.1,0]}
+else if(es){c0.visible=true;chars[1].visible=chars[2].visible=false;c0.position.set(0,0,2);c0.rotation.y=0;anim(c0,tc,'idle');const a=tc*.25;P=[Math.sin(a)*10,6,Math.cos(a)*10,0,.6,0]}
+else{chars[1].visible=chars[2].visible=false;c0.visible=true;let u=0,sc=null,ck='medium';
+if(playing){const tt=tc-t0;if(tt>=total()){stop();return}[sc,u]=sceneAt(tt);act=sc.act;txt=sc.text;ck=sc.cam}
+c0.position.set(0,0,act=='walk'?-4+5*u:0);c0.rotation.y=0;anim(c0,tc,act);
+P=ck=='orbit'?[Math.sin(tc*.5)*6,2.6,Math.cos(tc*.5)*6,0,1.2,0]:CAM[ck]||CAM.medium;if(act=='walk'&&ck!='orbit'){P=P.slice();P[5]=1.2;P[4]=Math.max(P[4],1)}}
+const v=new G.Vector3(P[0],P[1],P[2]),w=new G.Vector3(P[3],P[4],P[5]);if(snap){cp.copy(v);ct.copy(w);snap=false}else{cp.lerp(v,.1);ct.lerp(w,.1)}
+cam.position.copy(cp);cam.lookAt(ct);W3.render(S,cam);ctx.drawImage(W3.domElement,0,0,oc.width,oc.height);
+if(cs){bar('Character Sheet: '+D.char.name,D.char.role+' | '+D.char.traits);const pu=oc.width/(2*6*Math.tan(.3316)*cam.aspect);ctx.fillStyle='#14212b';ctx.font='700 16px system-ui,sans-serif';ctx.textAlign='center';['Depan','Samping','Belakang'].forEach((n,i)=>ctx.fillText(n,oc.width/2+(i-1)*1.7*pu,440));ctx.textAlign='left';chips([['Kulit',D.char.skin],['Rambut',D.char.hair],['Baju',D.char.body],['Celana',D.char.pants],['Syal',D.char.accent]])}
+if(es){bar('Environment Sheet: '+D.env.name,D.env.mood+' | '+D.env.props);chips([['Langit',D.env.sky],['Tanah',D.env.ground],['Cahaya',D.env.light]])}
+sub(txt)}
+function play(){go('play');playing=true;t0=performance.now()/1000;$('#st').hidden=false;if(AC)AC.resume();if(au.src){au.currentTime=0;au.play().catch(()=>{})}}
+function stop(){playing=false;au.pause();$('#st').hidden=true;if(rec&&rec.state!='inactive')rec.stop();else go('live')}
+function record(){if(!window.MediaRecorder){msg('Browser ini tidak bisa merekam. Pakai Chrome.');return}
+const[w,h]=$('#res').value.split('x').map(Number);oc.width=w;oc.height=h;
+const st=oc.captureStream(30);if(dest)dest.stream.getAudioTracks().forEach(t=>st.addTrack(t));
+const mt=['video/mp4;codecs=avc1','video/webm;codecs=vp9,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t)),ch=[];
+rec=new MediaRecorder(st,mt?{mimeType:mt,videoBitsPerSecond:8e6}:{});rec.ondataavailable=e=>e.data.size&&ch.push(e.data);
+rec.onstop=()=>{const ext=rec.mimeType.includes('mp4')?'.mp4':'.webm',b=new Blob(ch,{type:rec.mimeType}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='episode-day'+D.ep.n+ext;a.click();rec=null;go('live');msg('Selesai. File '+ext+' tersimpan. Kalau .webm, ubah ke MP4 lewat CapCut atau HandBrake (gratis).')};
+rec.start();msg('Merekam, jangan tutup tab...');play()}
+
+/* ---------- Prompt ---------- */
+function prompts(){const c=D.char,e=D.env,p=D.ep;
+$('#p-char').value=`CHARACTER SHEET: ${c.name}
+Peran: ${c.role}
+Sifat: ${c.traits}
+Suara narator: ${c.voice}
+Gaya: low-poly 3D, flat shading, bentuk geometris sederhana (kepala icosahedron, badan silinder), proporsi chibi, skala ${c.size}.
+Palet: kulit ${c.skin}, rambut ${c.hair}, baju ${c.body}, celana ${c.pants}, syal ${c.accent}${c.glasses?', kacamata bulat':', tanpa kacamata'}.
+Turnaround: depan, samping, belakang. Latar polos abu hangat, cahaya lembut dari kanan atas, tanpa teks.`;
+$('#p-env').value=`ENVIRONMENT SHEET: ${e.name}
+Suasana: ${e.mood}
+Properti: ${e.props}
+Gaya: low-poly 3D, flat shading, pulau bulat mengambang, awan polygon.
+Palet: langit ${e.sky}, tanah ${e.ground}, cahaya ${e.light}, kabut ${e.fog}.
+Tampilan: sudut tinggi miring 3/4, semua properti terlihat jelas, tanpa karakter, tanpa teks.`;
+$('#p-scr').value=`Kamu penulis naskah serial animasi vertikal 9:16 (YouTube Shorts, 30-45 detik) berformat "Day N".
+
+TOKOH: ${c.name}. ${c.role}. Sifat: ${c.traits}. Suara: ${c.voice}.
+DUNIA: ${e.name}. ${e.mood}. Properti: ${e.props}.
+EPISODE: Day ${p.n}. Topik: ${p.topic}. Ide dari komentar ${p.who}: "${p.comment}"
+
+ATURAN:
+- Hook kuat di 2 detik pertama.
+- Narasi Bahasa Indonesia santai (gua/lu), tanpa mengubah sifat tokoh.
+- Ucapkan terima kasih ke ${p.who} tepat di satu adegan.
+- Jangan ulang struktur episode sebelumnya: ganti konflik, kejutan, dan penutup.
+- Akhir episode bikin penasaran untuk Day ${(+p.n||0)+1}.
+- Tanpa klaim palsu, tanpa saran kesehatan atau keuangan.
+
+KELUARAN: HANYA JSON valid, tanpa teks lain:
+{"title":"","scenes":[{"dur":4,"cam":"wide|medium|close|low|orbit|top","act":"idle|walk|wave|jump|talk","text":"narasi 1-2 kalimat"}]}
+Buat 7-10 adegan, total dur 30-45 detik.`}
+
+/* ---------- Wiring ---------- */
+const fill=()=>$('#js').value=JSON.stringify(D.scenes,null,1);
+$('#apply').onclick=()=>{try{let j=JSON.parse($('#js').value.replace(/```json|```/g,'').trim());if(j.scenes){D.title=j.title||D.title;j=j.scenes}if(!Array.isArray(j)||!j.length)throw 0;
+D.scenes=j.map(s=>({dur:Math.max(1,+s.dur||3),cam:(CAM[s.cam]||s.cam=='orbit')?s.cam:'medium',act:ACT.includes(s.act)?s.act:'idle',text:String(s.text||'')}));save();fill();msg('Dimuat: '+D.scenes.length+' adegan, '+total().toFixed(1)+' detik.')}catch(e){msg('JSON tidak valid. Minta AI kirim ulang JSON saja.')}};
+$('#fit').onclick=()=>{if(!au.duration){msg('Pilih file audio dulu.');return}const k=au.duration/total();D.scenes.forEach(s=>s.dur=+(s.dur*k).toFixed(2));save();fill();msg('Durasi adegan disesuaikan ke '+au.duration.toFixed(1)+' detik.')};
+$('#au').onchange=e=>{const f=e.target.files[0];if(!f)return;au.src=URL.createObjectURL(f);try{if(!AC){AC=new(window.AudioContext||window.webkitAudioContext)();const s=AC.createMediaElementSource(au);dest=AC.createMediaStreamDestination();s.connect(AC.destination);s.connect(dest)}}catch(x){}au.onloadedmetadata=()=>msg('Audio '+au.duration.toFixed(1)+' detik, adegan '+total().toFixed(1)+' detik.')};
+$('#pl').onclick=play;$('#st').onclick=stop;$('#rc').onclick=record;
+$('#png').onclick=()=>{const a=document.createElement('a');a.href=oc.toDataURL('image/png');a.download=mode+'-sheet.png';a.click()};
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>go(b.dataset.m));
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('on',x==b));document.querySelectorAll('.pane').forEach(p=>p.hidden=p.id!='t-'+b.dataset.tab)});
+document.querySelectorAll('[data-cp]').forEach(b=>b.onclick=async()=>{const t=$('#'+b.dataset.cp);try{await navigator.clipboard.writeText(t.value)}catch(e){t.select();document.execCommand('copy')}msg('Tersalin.')});
+['char','env','ep'].forEach(form);setEnv();setChar();prompts();fill();requestAnimationFrame(frame);
+</script></body></html>
