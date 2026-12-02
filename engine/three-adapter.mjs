@@ -67,7 +67,7 @@ export function createThreeAdapter(canvas,{antialias=true}={}) {
    actors=project.characters.map(character=>{const actor=mkChar(character);scene.add(actor);return actor});
   },
   resize(width,height){canvas.width=width;canvas.height=height;renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix()},
-  render(project,time){
+  render(project,time,view){
    const entry=project.scenes.find(s=>s.start<=time&&time<s.end) || project.scenes.at(-1);
    const elapsed=Math.max(0,time-(entry?.start||0));
    const duration=entry?entry.end-entry.start:1;
@@ -75,10 +75,15 @@ export function createThreeAdapter(canvas,{antialias=true}={}) {
     const action=entry?.actions?.[i]||'idle';
     actor.position.set((i-(actors.length-1)/2)*1.25,0,action==='walk'?-2+Math.min(elapsed/duration,1)*2:0);
     anim(actor,elapsed,action);
+    actor.visible=!view || (view.kind==='character' && view.index===i);
+    actor.rotation.y=view?.angle||0;
+    if(view)actor.position.set(0,0,0);
    });
    const shots={wide:[0,3.6,9,0,1,0],medium:[0,1.9,5,0,1.3,0],close:[0,1.8,3,0,1.65,0],low:[1.5,.6,4,0,1.4,0],top:[0,13,.5,0,0,0]};
    const shot=entry?.camera==='orbit'?[Math.sin(elapsed*.5)*6,2.6,Math.cos(elapsed*.5)*6,0,1.2,0]:(shots[entry?.camera]||shots.wide);
-   camera.position.set(...shot.slice(0,3));camera.lookAt(...shot.slice(3));
+   environment.visible=view?.kind!=='character';
+   const position=view?.kind==='character'?[0,1.2,4,0,1.1,0]:view?.kind==='environment'?[5,6,10,0,.6,0]:shot;
+   camera.position.set(...position.slice(0,3));camera.lookAt(...position.slice(3));
    renderer.render(scene,camera);
    ctx.drawImage(renderer.domElement,0,0,canvas.width,canvas.height);
   },
