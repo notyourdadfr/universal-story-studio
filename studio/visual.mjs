@@ -2,7 +2,7 @@ import {alignment,mouthSize} from '../engine/alignment.mjs';
 import {mixTracks,waveBlob} from '../engine/mixer.mjs';
 import {setupEditor} from './rig-editor.mjs';
 import {pose,resolveRig,articulate,blendPose} from '../engine/rig.mjs';
-import {direct} from '../engine/director.mjs';
+import {direct,trimCameraKeys} from '../engine/director.mjs';
 import {validateProject} from '../engine/core.mjs';
 import {newProject,migrateProject,parseProject,sceneAt,capabilities} from '../engine/project.mjs';
 import {journal,draftIndex,storeProject,loadProject,projectKeys,removeProject} from '../engine/storage.mjs';
@@ -199,12 +199,15 @@ for(const action of ['applyScene','copyScene','raiseScene','lowerScene','splitSc
  if(action==='splitScene'){
   const cut=Number($('splitOffset').value);
   if(!(cut>0&&cut<s.end-s.start))throw Error('Titik potong harus di dalam adegan');
-  const second={...s,id:id(),start:s.start+cut};s.end=second.start;
+  const second={...s,id:id(),start:s.start+cut};
+  second.cameraKeys=trimCameraKeys(s.cameraKeys,cut,s.end-s.start);
+  s.cameraKeys=trimCameraKeys(s.cameraKeys,0,cut);
+  s.end=second.start;
   if(s.visemes){second.visemes=s.visemes.filter(v=>v.end>cut).map(v=>({...v,start:Math.max(0,v.start-cut),end:v.end-cut}));s.visemes=s.visemes.filter(v=>v.start<cut).map(v=>({...v,end:Math.min(cut,v.end)}))}
   scenes.splice(i+1,0,second);origins.set(second.id,{id:s.id,offset:cut})
  }
  if(action==='lowerScene'&&i<scenes.length-1)[scenes[i+1],scenes[i]]=[s,scenes[i+1]];
- if(action==='applyScene'){s.end=s.start+duration;s.speakerId=$('editSpeaker').value||null;s.transition=Number($('transition').value);s.expression=$('expression').value;s.text=$('editText').value;s.shot=$('editShot').value}
+ if(action==='applyScene'){s.cameraKeys=trimCameraKeys(s.cameraKeys,0,duration);s.end=s.start+duration;s.speakerId=$('editSpeaker').value||null;s.transition=Number($('transition').value);s.expression=$('expression').value;s.text=$('editText').value;s.shot=$('editShot').value}
  if(action==='copyScene'){const copy={...s,id:id()};scenes.splice(i+1,0,copy);origins.set(copy.id,{id:s.id,offset:0})}
  if(action==='raiseScene'&&i>0)[scenes[i-1],scenes[i]]=[s,scenes[i-1]];
  let time=0;for(const scene of scenes){const length=scene.end-scene.start;scene.start=time;time+=length;scene.end=time}

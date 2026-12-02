@@ -7,12 +7,12 @@ Episode 30 detik ini memakai ilustrasi orisinal sebagai fixture, dua rig impor, 
 1. Untuk memutar atau menyunting episode, buka panel proyek, buka JSON lanjutan, pilih siaran-lokal.json lalu impor. Cek bahwa tujuh adegan muncul. Cadangkan perubahan lewat tombol backup.
 2. Untuk produksi baru, unggah rekaman lalu buka panel aset. Tambahkan gambar karakter, pilih karakter di editor rig dan impor rig berlapis. Tambahkan gambar lingkungan. Editor rig menyediakan koordinat numerik untuk posisi sendi dan pivot.
 3. Tambahkan adegan, pilih pemeran, pembicara, durasi, dialog dan shot. Pada timeline pilih adegan dan aktor untuk mengatur posisi awal dan akhir, aksi, rentang waktu, blending dan arah pandang. Atur kedalaman untuk pemeran yang saling berpapasan. Properti yang harus mengikuti tubuh dapat dipasang sebagai bagian rig dengan induk sendi tangan.
-4. Atur keyframe kamera menggunakan waktu lokal adegan, pusat dan zoom. Scrub preview di kedua sisi perpindahan shot. Amplitudo mengontrol bukaan mulut pembicara. Cue viseme manual memerlukan waktu yang cocok dengan rekaman.
+4. Atur keyframe kamera menggunakan waktu lokal adegan, pusat dan zoom. Saat adegan dipotong, kedua sisi menyimpan posisi kamera pada titik potong. Scrub preview di kedua sisi perpindahan shot. Amplitudo mengontrol bukaan mulut pembicara. Cue viseme manual memerlukan waktu yang cocok dengan rekaman.
 5. Pilih resolusi dan FPS, lalu ekspor offline. Setelah ekspor terputus, pulihkan proyek dan mulai ekspor dari awal. Simpan backup di luar penyimpanan browser.
 
 ## Hasil eksekusi lokal
 
-Build statis berhasil. Node menjalankan 27 tes unit, seluruhnya lulus. Playwright menjalankan 12 tes browser secara serial, seluruhnya lulus dalam 2,2 menit. Chromium desktop menggunakan viewport seluler. Keenam panel lolos pemeriksaan lebar halaman pada 320 × 640 dan 740 × 360.
+Build statis berhasil. Node menjalankan 28 tes unit, seluruhnya lulus. Playwright menjalankan 12 tes browser secara serial, seluruhnya lulus dalam 2,2 menit. Chromium desktop menggunakan viewport seluler. Keenam panel lolos pemeriksaan lebar halaman pada 320 × 640 dan 740 × 360.
 
 MP4 episode terdekode penuh dengan H.264/AAC, 1080 × 1920, 30 FPS, 900 frame, durasi container 30,016 detik. Galat maksimum timestamp video 0,000000334 detik. Pada enam penanda ujaran, korelasi audio terdekode terhadap sumber melampaui 0,9999 dengan offset terukur 0 ms pada grid 8 kHz. Ekspor WebM contoh café terdekode penuh dengan VP8/Opus, 720 frame dan durasi 30,020 detik.
 
