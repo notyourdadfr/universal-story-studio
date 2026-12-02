@@ -1,5 +1,5 @@
 {
-  "ms": 11953,
+  "ms": 13794,
   "viewport": "390x844 desktop Chromium",
   "streams": [
     {
@@ -36,7 +36,7 @@
       "start_time": "0.000000",
       "duration_ts": 900,
       "duration": "30.000000",
-      "bit_rate": "3618518",
+      "bit_rate": "3618098",
       "bits_per_raw_sample": "8",
       "nb_frames": "900",
       "nb_read_frames": "900",
@@ -63,7 +63,7 @@
         "multilayer": 0
       },
       "tags": {
-        "creation_time": "2026-12-01T08:11:59.000000Z",
+        "creation_time": "2026-12-02T03:50:57.000000Z",
         "language": "und",
         "handler_name": "MediabunnyVideoHandler",
         "vendor_id": "[0][0][0][0]",
@@ -118,7 +118,7 @@
         "multilayer": 0
       },
       "tags": {
-        "creation_time": "2026-12-01T08:11:59.000000Z",
+        "creation_time": "2026-12-02T03:50:57.000000Z",
         "language": "und",
         "handler_name": "MediabunnySoundHandler",
         "vendor_id": "[0][0][0][0]"

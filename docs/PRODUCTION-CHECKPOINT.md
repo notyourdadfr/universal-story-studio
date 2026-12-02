@@ -1,4 +1,6 @@
 # Production branch checkpoint
+Checkpoint Phase 4 dan panduan operator: [validasi Siaran Lokal](PHASE4-VALIDATION.md).
+
 
 ## Phase 3 handoff
 

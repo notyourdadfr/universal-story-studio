@@ -25,15 +25,25 @@ def pcm(filename):
     data = subprocess.check_output(['ffmpeg','-v','error','-i',str(filename),'-ar','8000','-ac','1','-f','f32le','-'])
     return np.frombuffer(data,dtype='<f4')
 
-reference = pcm('sample/dialogue.wav')
+reference = pcm(sys.argv[2] if len(sys.argv)>2 else 'sample/dialogue.wav')
 decoded = pcm(path)
 offsets = []
-for second in (6,11,16,21):
-    i = second*8000
-    match = np.correlate(decoded[i-800:i+4800],reference[i:i+4000],mode='valid')
-    offsets.append((int(np.argmax(match))-800)/8)
+correlations = []
+markers = [float(x) for x in sys.argv[3:]] or [6,11,16,21]
+for second in markers:
+    i = round(second*8000)
+    assert np.linalg.norm(reference[i:i+4000]) > .01, f'Silent reference marker at {second}'
+    template = reference[i:i+4000].astype(np.float64)
+    window = decoded[i-800:i+4800].astype(np.float64)
+    energies = np.r_[0., np.cumsum(window * window)]
+    norms = np.sqrt(np.maximum(1e-18, energies[len(template):] - energies[:-len(template)]) * np.dot(template, template))
+    scores = np.correlate(window, template, mode='valid') / norms
+    peak = int(np.argmax(scores))
+    assert scores[peak] > .85, f'Weak audio match at {second}: {scores[peak]}'
+    offsets.append((peak-800)/8)
+    correlations.append(float(scores[peak]))
 assert max(map(abs,offsets)) <= 1000/fps
-report = dict(file=str(path),streams=[video,audio],duration=metadata['format']['duration'],frames=len(pts),maxFrameErrorSeconds=max_error,audioMarkerOffsetMs=offsets)
+report = dict(file=str(path),streams=[video,audio],duration=metadata['format']['duration'],frames=len(pts),maxFrameErrorSeconds=max_error,audioMarkerOffsetMs=offsets,audioMarkerCorrelation=correlations)
 path.with_suffix('.inspection.json').write_text(json.dumps(report,indent=2))
 print({k:v for k,v in report.items() if k!='streams'})
 

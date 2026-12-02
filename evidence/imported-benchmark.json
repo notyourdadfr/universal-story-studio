@@ -1,10 +1,10 @@
 {
   "path": "evidence/imported-120s.mp4",
   "frames": 2880,
-  "elapsedMs": 7941,
-  "processPssBaselineBytes": 612075520,
-  "sampledPeakProcessPssBytes": 766446592,
-  "completeProcessSamples": 15,
+  "elapsedMs": 10108,
+  "processPssBaselineBytes": 612666368,
+  "sampledPeakProcessPssBytes": 791654400,
+  "completeProcessSamples": 19,
   "uniqueImages": [
     8,
     2048,

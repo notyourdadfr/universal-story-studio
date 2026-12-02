@@ -10,7 +10,7 @@ const $=id=>document.getElementById(id);let exporting=false;let analyser=null,au
 const canvas=$('stage'),ctx=canvas.getContext('2d');
 const id=()=>crypto.randomUUID();const status=t=>$('status').textContent=t;
 const draftSession=id(),draftTimers=new Map();
-const mutations=new Set('addChar addEnv rigSave rigImport addScene import audio sample duplicate newProject addTrack removeTrack applyScene splitScene copyScene lowerScene raiseScene cueAdd cueImport layerAdd applyBlock reuseAsset'.split(' '));
+const mutations=new Set('addChar addEnv rigSave rigImport addScene import audio sample duplicate newProject addTrack removeTrack applyScene splitScene copyScene lowerScene raiseScene cueAdd cueImport layerAdd applyBlock cameraSet cameraDelete reuseAsset'.split(' '));
 function guard(fn){return async(ev)=>{const b=ev?.currentTarget;if(b)b.disabled=true;try{await fn(ev);if(mutations.has(b?.id))scheduleDraft()}catch(e){status('Gagal: '+e.message)}finally{if(b)b.disabled=false}}}
 function option(select,items){const old=select.value;select.replaceChildren(...items.map(x=>new Option(x.name,x.id)));if(items.some(x=>x.id===old))select.value=old}
 function render(){paintTimeline();option($('layerEnv'),p.environments);option($('editScene'),p.scenes.map((s,i)=>({id:s.id,name:(i+1)+'. '+(s.text||'Adegan')})));editFields();option($('trackScene'),p.scenes.map((s,i)=>({id:s.id,name:(i+1)+'. '+(s.text||s.id)}))); $('title').value=p.title;option($('env'),p.environments);option($('rigChar'),p.characters);const selected=new Set(Array.from($('cast').querySelectorAll('input:checked'),x=>x.value));$('cast').replaceChildren(...p.characters.map(c=>{const l=document.createElement('label'),b=document.createElement('input');b.type='checkbox';b.value=c.id;b.checked=selected.has(c.id);l.append(b,document.createTextNode(' '+c.name));return l}));option($('speaker'),[{id:'',name:'Tanpa dialog'},...p.characters]);$('list').replaceChildren(...p.scenes.map(s=>{const d=document.createElement('div');d.textContent=s.start+'–'+s.end+'s | '+(p.environments.find(e=>e.id===s.environmentId)?.name||'?')+' | '+(s.text||'');const b=document.createElement('button');b.textContent='Hapus';b.onclick=()=>{if(!confirm('Hapus adegan ini?'))return;p.scenes=p.scenes.filter(x=>x.id!==s.id);render();scheduleDraft()};d.append(b);return d}));$('assets').replaceChildren(...[...p.characters.map(x=>({...x,kind:'Karakter'})),...p.environments.map(x=>({...x,kind:'Lokasi'}))].map(x=>{const d=document.createElement('div'),im=document.createElement('img');im.loading='lazy';im.src=assetURL(x)||'';im.style.cssText='width:56px;height:56px;object-fit:contain;vertical-align:middle;margin:6px';d.append(im,document.createTextNode(x.kind+': '+x.name));return d}));if($('json').closest('details')?.open)$('json').value=JSON.stringify(p,(k,v)=>k==='blob'||k==='audioBlob'?undefined:v,2);$('seek').max=p.scenes.at(-1)?.end||0;draw(Number($('seek').value))}
@@ -31,25 +31,31 @@ const canvas=target,ctx=canvas.getContext("2d");
 const W=canvas.width,H=canvas.height;ctx.fillStyle='#17191d';ctx.fillRect(0,0,W,H);const s=sceneAt(p,t);if(!s)return;
 if(!exporting&&cachedScene!==s){images.clear();cachedScene=s}
 const plan=direct(s,t),prev=p.scenes[p.scenes.indexOf(s)-1];
-if(prev?.environmentId===s.environmentId&&prev.end===s.start&&t-s.start<.45){
- const last=direct(prev,prev.end),u=(t-s.start)/.45,blend=u*u*(3-2*u);
+if(prev?.environmentId===s.environmentId&&prev.end===s.start&&t-s.start<(s.transition??.45)){
+ const last=direct(prev,prev.end),u=(t-s.start)/(s.transition??.45),blend=u*u*(3-2*u);
  for(const key of ['cx','cy','zoom'])plan[key]=last[key]+(plan[key]-last[key])*blend;
 }voiceLevel=p.voiceByScene?.[s.id]?.[Math.floor((t-s.start)*50)]??p.envelope?.[Math.floor(t*50)]??0;ctx.save();ctx.translate(W/2,H/2);ctx.scale(plan.zoom,plan.zoom);ctx.translate(-plan.cx*W,-plan.cy*H);
 const bg=image(assetURL(p.environments.find(e=>e.id===s.environmentId)));if(bg){const k=Math.max(W/bg.width,H/bg.height);ctx.drawImage(bg,(W-bg.width*k)/2,(H-bg.height*k)/2,bg.width*k,bg.height*k)}
 const layers=p.environments.find(e=>e.id===s.environmentId)?.layers||[];
 function paintLayers(depth){for(const layer of layers){if(layer.depth!==depth)continue;const bitmap=image(assetURL(layer));if(bitmap)ctx.drawImage(bitmap,(layer.x+(plan.cx-.5)*(1-(layer.parallax??(depth==='back'?.65:1.18))))*W,layer.y*H,layer.w*W,layer.w*W*bitmap.height/bitmap.width)}}
 paintLayers('back');
-for(const actor of [...plan.actors].sort((a,b)=>a.y-b.y)){const character=p.characters.find(c=>c.id===actor.id);const im=image(assetURL(character));if(!im)continue;const k=H*actor.height/im.height;ctx.save();ctx.translate(actor.x*W,actor.y*H);ctx.rotate(actor.angle);ctx.scale(1,actor.scaleY);const rig=character.rig;const action=s.actions?.[actor.id]||(actor.talking?'talk':'idle');const motion=pose(action,t-s.start,voiceLevel);let rendered=false;if(Array.isArray(rig?.parts)&&rig.parts.length){try{const origin=s.blocking?.[actor.id]?.fromX??actor.x;articulate(motion,rig.parts,action,(actor.x-origin)*W/k,t-s.start);if(prev?.end===s.start&&prev.cast.includes(actor.id)&&t-s.start<.36){
+for(const actor of [...plan.actors].sort((a,b)=>a.depth-b.depth)){const character=p.characters.find(c=>c.id===actor.id);const im=image(assetURL(character));if(!im)continue;const k=H*actor.height/im.height;ctx.save();ctx.translate(actor.x*W,actor.y*H);ctx.rotate(actor.angle);ctx.scale(1,actor.scaleY);const rig=character.rig;const settings=s.blocking?.[actor.id]||{},local=t-s.start;
+const action=s.actions?.[actor.id]||(actor.talking?'talk':'idle');const motion=pose(action,t-s.start,voiceLevel);let rendered=false;if(Array.isArray(rig?.parts)&&rig.parts.length){try{const origin=s.blocking?.[actor.id]?.fromX??actor.x;articulate(motion,rig.parts,action,(actor.x-origin)*W/k,t-s.start);if(prev?.end===s.start&&prev.cast.includes(actor.id)&&t-s.start<.36){
  const oldActor=direct(prev,prev.end).actors.find(a=>a.id===actor.id),oldAction=prev.actions?.[actor.id]||(oldActor.talking?'talk':'idle'),dt=prev.end-prev.start;
  const oldTravel=(oldActor.x-(prev.blocking?.[actor.id]?.fromX??oldActor.x))*W/(H*oldActor.height/im.height);
  blendPose(articulate(pose(oldAction,dt),rig.parts,oldAction,oldTravel,dt),motion,t-s.start);
 }
+if(settings.actionIn!=null){
+ const start=settings.actionIn,end=settings.actionOut??s.end-s.start,b=settings.blend??0;
+ const weight=local<start||local>=end?0:b?Math.max(0,Math.min(1,(local-start)/b,(end-local)/b)):1;
+ const idle=articulate(pose('idle',local),rig.parts,'idle',0,local);blendPose(idle,motion,weight,1);
+}
 if(!actor.talking&&s.speakerId)motion.head+=.035*Math.sin(t*2.1);
-const matrices=resolveRig(rig.parts,motion);const layers=rig.parts.map(part=>({part,img:image(assetURL(part))}));if(layers.every(l=>l.img)){ctx.save();ctx.translate(-im.width*k/2,-im.height*k+motion.rootY*im.height*k);ctx.scale(k,k);for(const {part,img} of layers){const m=matrices[part.id];ctx.save();ctx.transform(...m);ctx.drawImage(img,-(part.pivotX||0),-(part.pivotY||0),part.width||img.width,part.height||img.height);if(character.face?.joint===part.id)drawFace(ctx,character.face,actor.talking?s.expression:'neutral',motion.blink,actor.talking?voiceLevel:0,actor.talking?mouthSize(s.visemes,t-s.start,voiceLevel):null,Math.sign((plan.actors.find(a=>a.id!==actor.id&&(a.talking||actor.talking))?.x??actor.x)-actor.x));ctx.restore()}ctx.restore();rendered=true}}catch(e){if(exporting)throw e;console.warn('Invalid rig',e)}}if(!rendered)ctx.drawImage(im,-im.width*k/2,-im.height*k+motion.rootY*im.height*k,im.width*k,im.height*k);const mouth=character.mouth;if(mouth&&actor.talking&&voiceLevel>.12){const mi=image(assetURL(mouth));if(mi)ctx.drawImage(mi,(mouth.x-.5)*im.width*k,(mouth.y-1)*im.height*k,mouth.w*im.width*k,mouth.h*im.height*k)}ctx.restore()}
+const matrices=resolveRig(rig.parts,motion);const layers=rig.parts.map(part=>({part,img:image(assetURL(part))}));if(layers.every(l=>l.img)){ctx.save();ctx.translate(-im.width*k/2,-im.height*k+motion.rootY*im.height*k);ctx.scale(k,k);for(const {part,img} of layers){const m=matrices[part.id];ctx.save();ctx.transform(...m);ctx.drawImage(img,-(part.pivotX||0),-(part.pivotY||0),part.width||img.width,part.height||img.height);if(character.face?.joint===part.id)drawFace(ctx,character.face,actor.talking?s.expression:'neutral',motion.blink,actor.talking?voiceLevel:0,actor.talking?mouthSize(s.visemes,t-s.start,voiceLevel):null,Math.sign((plan.actors.find(a=>actor.gazeId?a.id===actor.gazeId:a.id!==actor.id&&(a.talking||actor.talking))?.x??actor.x)-actor.x),settings.intensity??1,prev?.speakerId===actor.id?prev.expression:'neutral',prev?.end===s.start?Math.min(1,(t-s.start)/.22):1);ctx.restore()}ctx.restore();rendered=true}}catch(e){if(exporting)throw e;console.warn('Invalid rig',e)}}if(!rendered)ctx.drawImage(im,-im.width*k/2,-im.height*k+motion.rootY*im.height*k,im.width*k,im.height*k);const mouth=character.mouth;if(mouth&&actor.talking&&voiceLevel>.12){const mi=image(assetURL(mouth));if(mi)ctx.drawImage(mi,(mouth.x-.5)*im.width*k,(mouth.y-1)*im.height*k,mouth.w*im.width*k,mouth.h*im.height*k)}ctx.restore()}
 paintLayers('front');ctx.restore();if(s.subtitles===false)return;const txt=s.text||'';if(!txt)return;ctx.font='bold '+Math.round(W*.043)+'px sans-serif';ctx.textAlign='center';ctx.lineJoin='round';ctx.fillStyle='white';ctx.strokeStyle='black';ctx.lineWidth=4;const lines=[];let line='';for(const word of txt.split(/\s+/)){const next=line?line+' '+word:word;if(ctx.measureText(next).width>W*.86&&line){lines.push(line);line=word}else line=next}if(line)lines.push(line);const page=Math.min(Math.ceil(lines.length/3)-1,Math.floor((t-s.start)/(s.end-s.start)*Math.ceil(lines.length/3)));const visible=lines.slice(page*3,page*3+3);visible.forEach((l,i)=>{const y=H*.91-(visible.length-1-i)*W*.055;ctx.strokeText(l,W/2,y,W*.9);ctx.fillText(l,W/2,y,W*.9)});
 }
 $('rigSave').onclick=guard(async()=>{const c=p.characters.find(x=>x.id===$('rigChar').value);if(!c)throw Error('Pilih karakter');const file=$('mouthFile').files[0];if(!file)throw Error('Pilih sprite mulut terbuka');const x=Number($('mouthX').value),y=Number($('mouthY').value),w=Number($('mouthW').value),h=Number($('mouthH').value);if(![x,y,w,h].every(Number.isFinite)||x<0||y<0||w<=0||h<=0||x+w>1||y+h>1)throw Error('Koordinat mulut harus dalam gambar (0–1)');c.mouth={id:id(),src:await fileData(file),x,y,w,h};status('Mouth rig tersimpan');});
-$('rigImport').onclick=guard(async()=>{const c=p.characters.find(x=>x.id===$('rigChar').value);if(!c)throw Error('Pilih karakter');const file=$('rigFile').files[0];if(!file)throw Error('Pilih JSON rig');const rig=JSON.parse(await file.text());if(!Array.isArray(rig.parts)||!rig.parts.length||rig.parts.length>32)throw Error('Rig harus memiliki 1–32 bagian');for(const part of rig.parts){if(typeof part.id!=='string'||!Number.isFinite(part.x)||!Number.isFinite(part.y)||typeof part.src!=='string'||!part.src.startsWith('data:image/'))throw Error('Bagian rig tidak valid')}resolveRig(rig.parts);c.rig=rig;status('Rig diimpor');draw(Number($('seek').value))});
+$('rigImport').onclick=guard(async()=>{const c=p.characters.find(x=>x.id===$('rigChar').value);if(!c)throw Error('Pilih karakter');const file=$('rigFile').files[0];if(!file)throw Error('Pilih JSON rig');const rig=JSON.parse(await file.text());if(!Array.isArray(rig.parts)||!rig.parts.length||rig.parts.length>32)throw Error('Rig harus memiliki 1–32 bagian');for(const part of rig.parts){if(typeof part.id!=='string'||!Number.isFinite(part.x)||!Number.isFinite(part.y)||typeof part.src!=='string'||!part.src.startsWith('data:image/'))throw Error('Bagian rig tidak valid')}resolveRig(rig.parts);if(rig.face){const f=rig.face,point=a=>Array.isArray(a)&&a.length===2&&a.every(Number.isFinite);if(!rig.parts.some(p=>p.id===f.joint)||!Array.isArray(f.eyes)||f.eyes.length!==2||!f.eyes.every(point)||!point(f.mouth)||!/^#[0-9a-f]{6}$/i.test(f.skin))throw Error('Titik wajah rig tidak valid')}c.rig=rig;c.face=rig.face;status('Rig diimpor');draw(Number($('seek').value))});
 $('addChar').onclick=guard(()=>imageAsset('char'));$('addEnv').onclick=guard(()=>imageAsset('bg'));
 $('title').oninput=()=>{p.title=$('title').value;scheduleDraft()};
 $('addScene').onclick=guard(()=>{const start=p.scenes.at(-1)?.end||0,end=start+Number($('duration').value);const s={id:id(),start,end,environmentId:$('env').value,cast:Array.from($('cast').querySelectorAll('input:checked'),o=>o.value),speakerId:$('speaker').value||null,actions:Object.fromEntries(Array.from($('cast').querySelectorAll('input:checked'),o=>[o.value,o.value===$('speaker').value?'talk':$('action').value])),text:$('dialog').value,shot:$('shot').value,subtitles:$('subtitles').checked};if(!s.environmentId)throw Error('Tambahkan dan pilih lokasi dulu');if(!s.cast.length)throw Error('Centang minimal satu karakter');const next={...p,scenes:[...p.scenes,s]};const errors=validateProject(next);if(errors.length)throw Error(errors.join('\n'));p=next;render();$('seek').value=s.start;draw(s.start);status('Adegan ditambahkan')});
@@ -68,7 +74,7 @@ async function portable(){const convert=async a=>{if(!a.blob)return a;const {blo
 $('backup').onclick=guard(async()=>{const u=URL.createObjectURL(new Blob([JSON.stringify(await portable())],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='studio-project.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)});
 $('audio').onchange=guard(async()=>{const f=$('audio').files[0];if(f){const decoded=await decode(f);const levels=envelope(decoded);if(audio){audio.pause();URL.revokeObjectURL(audio.src)}delete p.tracks;delete p.voiceByScene;p.envelope=levels;audio=new Audio(URL.createObjectURL(f));p.audioBlob=f;analyser=null;}status('Audio dimuat; simpan proyek untuk menyimpan audio')});
 $('seek').oninput=()=>{epoch=performance.now()-Number($('seek').value)*1000;if(audio)audio.currentTime=Number($('seek').value);draw(Number($('seek').value))};
-$('play').onclick=guard(async()=>{if(playing){playing=false;generation++;audio?.pause();return}const end=p.scenes.at(-1)?.end||0;if(!end)throw Error('Tambahkan adegan');let start=Number($('seek').value);if(start>=end)start=0;if(audio){audio.currentTime=start;await audio.play()}playing=true;const g=++generation;epoch=performance.now()-start*1000;function tick(){const frameStart=performance.now();if(!playing||g!==generation)return;const t=audio&&!audio.ended?audio.currentTime:(performance.now()-epoch)/1000;$('seek').value=Math.min(t,end);draw(Math.min(t,Math.max(0,end-.001)));if(t>=end){playing=false;audio?.pause();return}setTimeout(tick,Math.max(0,1000/30-(performance.now()-frameStart)))}tick()});
+$('play').onclick=guard(async()=>{if(playing){playing=false;generation++;audio?.pause();return}const end=p.scenes.at(-1)?.end||0;if(!end)throw Error('Tambahkan adegan');let start=Number($('seek').value);if(start>=end)start=0;if(audio){audio.currentTime=start;await audio.play()}playing=true;const g=++generation;epoch=performance.now()-start*1000;function tick(){const frameStart=performance.now();if(!playing||g!==generation)return;const t=audio&&!audio.ended?audio.currentTime:(performance.now()-epoch)/1000;$('seek').value=Math.min(t,end);draw(Math.min(t,Math.max(0,end-.001)));if(t>=end){playing=false;audio?.pause();return}adaptPreview(performance.now()-frameStart);setTimeout(tick,Math.max(0,1000/30-(performance.now()-frameStart)))}tick()});
 $('exportVideo').onclick=guard(async()=>{if(playing||exporting)throw Error('Jeda preview dahulu');const end=p.scenes.at(-1)?.end||0;if(!end)throw Error('Tambahkan adegan');if(typeof MediaRecorder==='undefined'||!canvas.captureStream)throw Error('Perekaman video tidak didukung browser');const mime=['video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(x=>MediaRecorder.isTypeSupported(x));if(!mime)throw Error('Codec perekaman tidak tersedia');const stream=canvas.captureStream(15);let ac,source,recordAudio;try{if(p.audioBlob){ac=new AudioContext();await ac.resume();const buffer=await ac.decodeAudioData(await p.audioBlob.arrayBuffer());source=ac.createBufferSource();source.buffer=buffer;const dest=ac.createMediaStreamDestination();analyser=ac.createAnalyser();analyser.fftSize=256;source.connect(analyser);analyser.connect(dest);for(const track of dest.stream.getAudioTracks())stream.addTrack(track)}const recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:1200000});const chunks=[];const done=new Promise((resolve,reject)=>{recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};recorder.onstop=()=>resolve(new Blob(chunks,{type:mime}));recorder.onerror=e=>reject(e.error||Error('Perekaman gagal'))});exporting=true;draw(0);recorder.start(500);source?.start();const start=performance.now();await new Promise(resolve=>{function tick(){const t=(performance.now()-start)/1000;draw(Math.min(t,end-.001));status('Merekam '+Math.min(100,Math.floor(t/end*100))+'%');if(t>=end)resolve();else setTimeout(tick,66)}tick()});recorder.stop();const blob=await done;const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='animation.'+(mime.includes('mp4')?'mp4':'webm');a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);status('Video direkam: '+mime)}finally{exporting=false;analyser=null;try{source?.stop()}catch{}stream.getTracks().forEach(t=>t.stop());await ac?.close()}});
 $('health').onclick=guard(async()=>{const c=capabilities();if(c.videoEncoder)c.h264=(await VideoEncoder.isConfigSupported({codec:'avc1.42001f',width:720,height:1280,bitrate:2000000,framerate:30})).supported;if(c.audioEncoder)c.aac=(await AudioEncoder.isConfigSupported({codec:'mp4a.40.2',sampleRate:48000,numberOfChannels:2,bitrate:128000})).supported;status(JSON.stringify(c,null,2))});$('json').closest('details').addEventListener('toggle',()=>{if($('json').closest('details').open)$('json').value=JSON.stringify(p,null,2)});render();
 async function decode(blob){
@@ -179,7 +185,7 @@ $('addTrack').onclick=guard(async()=>{
 });
 function editFields(){
  const s=p.scenes.find(s=>s.id===$('editScene').value);if(!s)return;
- option($('blockActor'),p.characters.filter(c=>s.cast.includes(c.id)));blockFields();$('expression').value=s.expression||'neutral';$('editDuration').value=s.end-s.start;$('editText').value=s.text||'';$('editShot').value=s.shot||'auto';
+ option($('blockActor'),p.characters.filter(c=>s.cast.includes(c.id)));blockFields();cameraFields(s);$('expression').value=s.expression||'neutral';$('editDuration').value=s.end-s.start;$('editText').value=s.text||'';$('editShot').value=s.shot||'auto';
  option($('editSpeaker'),[{id:'',name:'Tanpa dialog'},...p.characters.filter(c=>s.cast.includes(c.id))]);$('editSpeaker').value=s.speakerId||'';
  const c=$('waveform'),g=c.getContext('2d');g.fillStyle='#181a1e';g.fillRect(0,0,c.width,c.height);g.fillStyle='#dbb967';
  for(let x=0;x<c.width;x++){const t=s.start+x/c.width*(s.end-s.start),v=p.voiceByScene?.[s.id]?.[Math.floor((t-s.start)*50)]??p.envelope?.[Math.floor(t*50)]??0;g.fillRect(x,50-48*v,1,Math.max(1,96*v))}
@@ -198,7 +204,7 @@ for(const action of ['applyScene','copyScene','raiseScene','lowerScene','splitSc
   scenes.splice(i+1,0,second);origins.set(second.id,{id:s.id,offset:cut})
  }
  if(action==='lowerScene'&&i<scenes.length-1)[scenes[i+1],scenes[i]]=[s,scenes[i+1]];
- if(action==='applyScene'){s.end=s.start+duration;s.speakerId=$('editSpeaker').value||null;s.expression=$('expression').value;s.text=$('editText').value;s.shot=$('editShot').value}
+ if(action==='applyScene'){s.end=s.start+duration;s.speakerId=$('editSpeaker').value||null;s.transition=Number($('transition').value);s.expression=$('expression').value;s.text=$('editText').value;s.shot=$('editShot').value}
  if(action==='copyScene'){const copy={...s,id:id()};scenes.splice(i+1,0,copy);origins.set(copy.id,{id:s.id,offset:0})}
  if(action==='raiseScene'&&i>0)[scenes[i-1],scenes[i]]=[s,scenes[i-1]];
  let time=0;for(const scene of scenes){const length=scene.end-scene.start;scene.start=time;time+=length;scene.end=time}
@@ -217,9 +223,9 @@ for(const action of ['applyScene','copyScene','raiseScene','lowerScene','splitSc
  }
  p.scenes=scenes;render();status('Timeline diperbarui');
 });
-function drawFace(g,face,expression='neutral',blink,voice,shape,gaze=0){
+function drawFace(g,face,expression='neutral',blink,voice,shape,gaze=0,intensity=1,previous='neutral',progress=1){
  const slopes={neutral:0,happy:-1,sad:2,angry:-3,confused:3,surprised:0,nervous:2,tired:1,annoyed:-2,embarrassed:2,deadpan:0};
- const slope=slopes[expression]??0;
+ const slope=((slopes[previous]??0)*(1-progress)+(slopes[expression]??0)*progress)*intensity;
  for(const [x,y] of face.eyes){
   g.fillStyle=face.skin;g.fillRect(x-6,y-7,12,12);
   g.fillStyle='#302530';g.fillRect(x-2+gaze*1.8,y,4,blink||expression==='deadpan'?1:3);
@@ -248,6 +254,8 @@ function blockFields(){
  const scene=p.scenes.find(s=>s.id===$('editScene').value),key=$('blockActor').value;if(!scene||!key)return;
  const actor=direct(scene,scene.end).actors.find(a=>a.id===key);if(!actor)return;
  const block=scene.blocking?.[key]||{};
+ option($('gazeTarget'),[{id:'',name:'Otomatis'},...p.characters.filter(c=>scene.cast.includes(c.id)&&c.id!==key)]);$('gazeTarget').value=block.gazeId||'';
+ for(const [field,value] of Object.entries({rotation:block.rotation??0,depth:block.depth??actor.y,intensity:block.intensity??1,actionIn:block.actionIn??0,actionOut:block.actionOut??scene.end-scene.start,blend:block.blend??0}))$(field).value=value;
  $('fromX').value=block.fromX??actor.x;$('toX').value=actor.x;$('ground').value=block.y??.86;
  $('actorHeight').value=actor.height;$('blockAction').value=scene.actions?.[key]||'idle';
 }
@@ -256,7 +264,9 @@ $('applyBlock').onclick=guard(()=>{
  const scene=p.scenes.find(s=>s.id===$('editScene').value),key=$('blockActor').value;if(!scene||!key)throw Error('Pilih pemain');
  const [fromX,x,y,height]=['fromX','toX','ground','actorHeight'].map(k=>Number($(k).value));
  if(![fromX,x,y,height].every(Number.isFinite)||height<=0||height>2)throw Error('Blocking tidak valid');
- (scene.blocking??={})[key]={fromX,x,y,height};(scene.actions??={})[key]=$('blockAction').value;render();status('Blocking tersimpan');
+ const extra=Object.fromEntries(['rotation','depth','intensity','actionIn','actionOut','blend'].map(k=>[k,Number($(k).value)]));
+ if(!Object.values(extra).every(Number.isFinite)||extra.actionIn<0||extra.actionOut<=extra.actionIn||extra.actionOut>scene.end-scene.start||extra.blend<0||extra.blend>2)throw Error('Periksa waktu aksi dan baur');
+ (scene.blocking??={})[key]={...scene.blocking?.[key],fromX,x,y,height,...extra,gazeId:$('gazeTarget').value};(scene.actions??={})[key]=$('blockAction').value;render();status('Blocking tersimpan');
 });
 let libraryItems=[];
 $('assetProject').onchange=()=>{libraryItems=[];$('assetChoice').replaceChildren()};
@@ -361,6 +371,28 @@ $('deleteDraft').onclick=guard(async()=>{
  });
  await listDrafts();status('Draf dihapus');
 });
+function cameraFields(scene){
+ const keys=scene.cameraKeys||[];
+ option($('cameraList'),[{id:'',name:'Titik baru'},...keys.map(k=>({id:String(k.time),name:k.time+' s'}))]);
+ const key=keys.find(k=>String(k.time)===$('cameraList').value)||{time:0,cx:.5,cy:.5,zoom:1};
+ for(const [field,v] of Object.entries({cameraTime:key.time,cameraX:key.cx,cameraY:key.cy,cameraZoom:key.zoom,transition:scene.transition??.45}))$(field).value=v;
+}
+$('cameraList').onchange=()=>cameraFields(p.scenes.find(s=>s.id===$('editScene').value));
+for(const command of ['cameraSet','cameraDelete'])$(command).onclick=guard(()=>{
+ const scene=p.scenes.find(s=>s.id===$('editScene').value);if(!scene)throw Error('Pilih adegan');
+ const [time,cx,cy,zoom]=['cameraTime','cameraX','cameraY','cameraZoom'].map(k=>Number($(k).value));
+ if(!(time>=0&&time<=scene.end-scene.start&&cx>=0&&cx<=1&&cy>=0&&cy<=1&&zoom>=1&&zoom<=3))throw Error('Waktu, pusat atau zoom tidak valid');
+ const selected=$('cameraList').value;scene.cameraKeys=(scene.cameraKeys||[]).filter(k=>String(k.time)!==selected&&(command==='cameraDelete'||k.time!==time));
+ if(command==='cameraSet')scene.cameraKeys.push({time,cx,cy,zoom});scene.cameraKeys.sort((a,b)=>a.time-b.time);cameraFields(scene);draw(Number($('seek').value));status('Kamera diperbarui');
+});
+let slowPreview=0;
+function setPreview(width){canvas.width=width;canvas.height=width*16/9}
+function adaptPreview(ms){
+ if($('previewQuality').value!=='auto')return;
+ slowPreview=ms>30?slowPreview+1:Math.max(0,slowPreview-1);
+ if(slowPreview>=4&&canvas.width>180){setPreview(canvas.width===360?270:180);slowPreview=0}
+}
+$('previewQuality').onchange=()=>{slowPreview=0;setPreview(Number($('previewQuality').value)||360);draw(Number($('seek').value))};
 
 
 

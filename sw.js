@@ -1,5 +1,5 @@
 const prefix='story-studio:'+self.registration.scope+':';
-const cacheName=prefix+'phase3-2';
+const cacheName=prefix+'phase4-1';
 const paths=['./','index.html','manifest.webmanifest','studio-icon.svg','studio/visual.mjs','studio/rig-editor.mjs','studio/sample.mjs','engine/core.mjs','engine/alignment.mjs','engine/project.mjs','engine/rig.mjs','engine/mixer.mjs','engine/director.mjs','engine/storage.mjs','engine/offline.mjs','sample/dialogue.wav','vendor/mediabunny.min.mjs','vendor/aac.min.mjs'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(paths))));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
